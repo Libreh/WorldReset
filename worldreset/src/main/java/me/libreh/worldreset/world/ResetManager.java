@@ -4,11 +4,13 @@ import me.libreh.worldreset.WorldReset;
 import me.libreh.worldreset.api.*;
 import me.libreh.worldreset.config.Config;
 import me.libreh.worldreset.config.SpawnType;
+import me.libreh.worldreset.util.ClientLoadTracker;
 import me.libreh.worldreset.util.SeedUtil;
 import net.casual.arcade.dimensions.level.CustomLevel;
 import net.casual.arcade.dimensions.level.vanilla.VanillaDimension;
 import net.casual.arcade.dimensions.level.vanilla.VanillaLikeLevels;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.protocol.game.ClientboundClearTitlesPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
@@ -32,10 +34,16 @@ public class ResetManager {
     private final PlayerManager playerManager;
     private final PlayerResetState playerResetState;
     private final TriggerTracker triggers;
+    private final RunManager runManager;
+
+    private final Set<UUID> awaitingPlacement = new HashSet<>();
+    private Config placementCfg;
+    private @Nullable BlockPos placementSpawn;
 
     public ResetManager(
         MinecraftServer server, ActiveWorlds activeWorlds, Supplier<WorldPool> worldPoolSupplier,
-        PlayerManager playerManager, PlayerResetState playerResetState, TriggerTracker triggers
+        PlayerManager playerManager, PlayerResetState playerResetState, TriggerTracker triggers,
+        RunManager runManager
     ) {
         this.server = server;
         this.activeWorlds = activeWorlds;
@@ -43,6 +51,7 @@ public class ResetManager {
         this.playerManager = playerManager;
         this.playerResetState = playerResetState;
         this.triggers = triggers;
+        this.runManager = runManager;
     }
 
     public void resetWorlds(Config cfg, String seed) {
@@ -72,16 +81,14 @@ public class ResetManager {
     }
 
     private void resetWithPoolDirect(Config cfg, WorldPool pool, PooledWorlds pooled) {
-        LiveWorlds live = beginReset();
+        LiveWorlds live = beginReset(cfg);
 
         adoptPooledWorlds(pool, pooled);
 
         ServerLevel gameOverworld = activeWorlds.overworld();
         BlockPos spawn = pooled.spawn() != null ? pooled.spawn() : SpawnFinder.findSpawn(gameOverworld);
-        for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
-            if (!player.isAlive()) {
-                playerManager.respawnInto(player, gameOverworld, spawn);
-            }
+        for (ServerPlayer player : playersNeedingRespawn()) {
+            playerManager.respawnInto(player, gameOverworld, spawn);
         }
 
         postReset(cfg, pooled.spawn());
@@ -92,7 +99,7 @@ public class ResetManager {
 
     private void resetWithPoolViaLobby(Config cfg, WorldPool pool, PooledWorlds pooled) {
         movePlayersToLobby();
-        LiveWorlds live = beginReset();
+        LiveWorlds live = beginReset(cfg);
 
         withSkipCloseSave(() -> {
             deleteOldWorlds(live);
@@ -104,7 +111,7 @@ public class ResetManager {
 
     private void resetInPlace(Config cfg, long seed) {
         movePlayersToLobby();
-        LiveWorlds live = beginReset();
+        LiveWorlds live = beginReset(cfg);
 
         WorldDeletion.resetWorldChunks(server, live.overworld(), live.nether(), live.end());
         tickKeepAlive();
@@ -114,18 +121,24 @@ public class ResetManager {
         postReset(cfg, customSpawn);
     }
 
-    private LiveWorlds beginReset() {
+    private LiveWorlds beginReset(Config cfg) {
+        WorldBackup.beginBatch();
         tickKeepAlive();
         saveWorldData();
         LiveWorlds live = new LiveWorlds(activeWorlds.overworld(), activeWorlds.nether(), activeWorlds.end());
-        ResetCleanup.clear(server, live.overworld(), live.nether(), live.end());
+        ResetCleanup.clear(server, cfg.clearScoreboard, cfg.clearTeams, live.overworld(), live.nether(), live.end());
         return live;
     }
 
     private void movePlayersToLobby() {
+        List<ServerPlayer> dead = playersNeedingRespawn();
         for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
-            playerManager.preparePlayerForReset(player);
+            playerManager.preparePlayerForReset(player, dead.contains(player));
         }
+    }
+
+    private List<ServerPlayer> playersNeedingRespawn() {
+        return server.getPlayerList().getPlayers().stream().filter(PlayerManager::needsRespawn).toList();
     }
 
     private void adoptPooledWorlds(WorldPool pool, PooledWorlds pooled) {
@@ -182,7 +195,6 @@ public class ResetManager {
         server.tickConnection();
     }
 
-    // Fresh boot has no reset to correct the respawn data away from the vanilla overworld's own spawn point, so set it here.
     public void initializeWorldSpawn(Config cfg) {
         BlockPos customSpawn = SpawnSearch.findSpawn(activeWorlds.overworld(), cfg.spawnNear, server);
         setWorldSpawn(customSpawn);
@@ -201,26 +213,50 @@ public class ResetManager {
 
     private void postReset(Config cfg, @Nullable BlockPos customSpawn) {
         triggers.reset();
+        runManager.onReset();
         setTimeOfDay(cfg);
         clearWeather(cfg);
 
-        var gameOverworld = activeWorlds.overworld();
         setWorldSpawn(customSpawn);
 
         Set<UUID> processedPlayers = new HashSet<>();
-        boolean spawnNearNone = cfg.spawnNear.type == SpawnType.NONE;
+        awaitingPlacement.clear();
+        placementCfg = cfg;
+        placementSpawn = customSpawn;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (customSpawn != null && !spawnNearNone) {
-                player.teleportTo(gameOverworld,
-                    customSpawn.getX() + 0.5, customSpawn.getY(), customSpawn.getZ() + 0.5,
-                    Set.of(), 0.0F, 0.0F, true);
-            } else {
-                playerManager.teleportToOverworldSpawn(player, gameOverworld);
+            if (ClientLoadTracker.isLoading(player)) {
+                awaitingPlacement.add(player.getUUID());
+                continue;
             }
-            cfg.resetOnLoad.applyTo(player);
+            placePlayer(player);
             processedPlayers.add(player.getUUID());
         }
         playerResetState.resetCycle(processedPlayers);
+    }
+
+    public void tick() {
+        if (awaitingPlacement.isEmpty()) return;
+        awaitingPlacement.removeIf(uuid -> {
+            ServerPlayer player = server.getPlayerList().getPlayer(uuid);
+            if (player == null || playerResetState.isProcessed(uuid)) return true;
+            if (ClientLoadTracker.isLoading(player)) return false;
+            placePlayer(player);
+            playerResetState.markProcessed(uuid);
+            return true;
+        });
+    }
+
+    private void placePlayer(ServerPlayer player) {
+        var gameOverworld = activeWorlds.overworld();
+        if (placementSpawn != null && placementCfg.spawnNear.type != SpawnType.NONE) {
+            player.teleportTo(gameOverworld,
+                placementSpawn.getX() + 0.5, placementSpawn.getY(), placementSpawn.getZ() + 0.5,
+                Set.of(), 0.0F, 0.0F, true);
+        } else {
+            playerManager.teleportToOverworldSpawn(player, gameOverworld);
+        }
+        placementCfg.resetOnLoad.applyTo(player);
+        player.connection.send(new ClientboundClearTitlesPacket(false));
     }
 
     private void setTimeOfDay(Config cfg) {

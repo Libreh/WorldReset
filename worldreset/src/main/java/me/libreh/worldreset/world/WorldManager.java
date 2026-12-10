@@ -3,6 +3,7 @@ package me.libreh.worldreset.world;
 import me.libreh.worldreset.WorldReset;
 import me.libreh.worldreset.api.LobbyWorld;
 import me.libreh.worldreset.api.ServerTaskExecutor;
+import me.libreh.worldreset.api.WorldBackup;
 import me.libreh.worldreset.api.WorldDeletion;
 import me.libreh.worldreset.api.WorldPool;
 import me.libreh.worldreset.api.WorldPoolHost;
@@ -22,9 +23,9 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -40,6 +41,7 @@ public class WorldManager implements WorldPoolHost {
     private final PlayerResetState playerResetState;
     private final ActiveWorlds activeWorlds;
     private final ResetManager resetManager;
+    private final RunManager runManager;
     private boolean resetting;
     private boolean triggersDirty;
 
@@ -59,15 +61,17 @@ public class WorldManager implements WorldPoolHost {
         this.triggers = new TriggerTracker(server);
         this.playerManager = new PlayerManager(server, this.taskExecutor);
         this.playerResetState = PlayerResetState.load(server);
-        this.countdownManager = new CountdownManager(server, this.triggers, () -> resetting);
+        this.countdownManager = new CountdownManager(server, this.triggers, () -> resetting, this::runOwnsActionBar);
         this.activeWorlds = new ActiveWorlds(server);
         this.poolPreloader = new WorldPreloader(server);
+        this.runManager = new RunManager(server, activeWorlds, countdownManager, () -> resetWorlds(""));
         this.resetManager = new ResetManager(
-            server, activeWorlds, this::getWorldPool, playerManager, playerResetState, triggers
+            server, activeWorlds, this::getWorldPool, playerManager, playerResetState, triggers, runManager
         );
         lobbyWorld.prepareLobbyFiles(server);
         initGameWorlds(server);
         cleanupOrphanedPoolWorlds(server);
+        WorldBackup.setLimit(ConfigManager.config().backupLimit);
         this.activeSeed = ConfigManager.config().seed;
         this.activeSpawnNear = ConfigManager.config().spawnNear.copy();
 
@@ -126,8 +130,10 @@ public class WorldManager implements WorldPoolHost {
         if (worldPool != null) {
             worldPool.tick();
         }
+        resetManager.tick();
         drainQueuedReset();
         evaluateTriggers();
+        runManager.tick();
         if (!countdownManager.isCountdownActive()) return;
 
         countdownManager.tick();
@@ -176,10 +182,6 @@ public class WorldManager implements WorldPoolHost {
         return tryReset(seed, false);
     }
 
-    // Single decision point for both the explicit /reset command and the automatic countdown-expiry
-    // reset: commits pending config changes, then either starts the reset now or queues it for when
-    // the pool is ready. A queued request is always overwritten with the latest seed, but a request
-    // already flagged fromCountdown stays flagged even if a later, non-countdown call queues again.
     private boolean tryReset(String seed, boolean fromCountdown) {
         boolean hadPendingChanges = hasPendingChanges();
         if (hadPendingChanges) {
@@ -201,7 +203,6 @@ public class WorldManager implements WorldPoolHost {
             WorldReset.LOGGER.error("Error during world reset", e);
         } finally {
             resetting = false;
-            // postReset() wiped the trigger states, so anything noted while the reset ran is stale.
             triggersDirty = false;
         }
         return true;
@@ -230,20 +231,34 @@ public class WorldManager implements WorldPoolHost {
         return triggers.shouldStop();
     }
 
-    public void onPortalUsed(ServerPlayer player, Identifier blockId, ServerLevel origin) {
-        if (triggers.notePortalUse(player, blockId, toVanillaDimension(origin))) {
+    public void onPortalUsed(ServerPlayer player, Identifier blockId, ServerLevel origin, @Nullable ServerLevel destination) {
+        if (!activeWorlds.isManaged(origin)) return;
+        ResourceKey<Level> to = destination != null ? toVanillaDimension(destination) : null;
+        if (triggers.notePortalUse(player, blockId, toVanillaDimension(origin), to)) {
             triggersDirty = true;
         }
     }
 
     public void onEntityDeath(Identifier entityId, Entity entity) {
+        if (!activeWorlds.isManaged(entity.level())) return;
+        if (entity instanceof ServerPlayer player) {
+            runManager.onPlayerDeath(player);
+        }
         if (triggers.noteEntityDeath(entityId, entity)) {
             triggersDirty = true;
         }
     }
 
     public void onAdvancement(ServerPlayer player, Identifier advancementId) {
+        if (!activeWorlds.isManaged(player.level())) return;
         if (triggers.noteAdvancement(player, advancementId)) {
+            triggersDirty = true;
+        }
+    }
+
+    public void onInventoryChanged(ServerPlayer player, Inventory inventory) {
+        if (!activeWorlds.isManaged(player.level())) return;
+        if (triggers.noteInventory(player, inventory)) {
             triggersDirty = true;
         }
     }
@@ -255,20 +270,38 @@ public class WorldManager implements WorldPoolHost {
         playerResetState.markProcessed(player.getUUID());
     }
 
-    // Triggers are noted from deep inside the level tick (LivingEntity#die, Entity#handlePortal,
-    // PlayerAdvancements#award), and resetting from there tears down the level that is still being
-    // iterated, which crashes the server. So notes only raise a flag and the reset happens here, at
-    // the start of the next server tick, where nothing is mid-iteration.
     private void evaluateTriggers() {
-        // tickKeepAlive() during a reset pumps player ticks, which can re-fire portal/death/advancement
-        // events (e.g. the triggering player still standing in the portal); ignore them until the reset completes.
         if (!triggersDirty || resetting) return;
         triggersDirty = false;
         if (triggers.shouldReset()) {
-            resetWorlds("");
-        } else if (countdownManager.isCountdownActive() && triggers.shouldStop()) {
-            stopCountdown();
+            runManager.end(RunManager.Result.GAME_OVER);
+        } else if (triggers.shouldStop()) {
+            if (countdownManager.isCountdownActive()) stopCountdown();
+            runManager.onStopTriggered();
         }
+    }
+
+    public boolean start() {
+        runManager.cancelAutoReset();
+        return resetWorlds("");
+    }
+
+    public RunManager run() {
+        return runManager;
+    }
+
+    public boolean isManagedWorld(Level level) {
+        return activeWorlds.isManaged(level);
+    }
+
+    public @Nullable String countdownText() {
+        String autoReset = runManager.autoResetCountdown();
+        if (autoReset != null) return autoReset;
+        return countdownManager.isCountdownActive() ? CountdownManager.format(countdownManager.secondsLeft()) : null;
+    }
+
+    private boolean runOwnsActionBar() {
+        return ConfigManager.config().speedrunTimer || runManager.autoResetCountdown() != null;
     }
 
     public void setCountdownTimer(long seconds) {
@@ -295,8 +328,7 @@ public class WorldManager implements WorldPoolHost {
     }
 
     public void onConfigReload() {
-        // Reloaded config deserializes fresh trigger predicate instances, so any in-progress
-        // trigger state keyed on the old instances is now orphaned; start the new config clean.
+        WorldBackup.setLimit(ConfigManager.config().backupLimit);
         triggers.reset();
         int poolSize = ConfigManager.config().poolSize;
         if (poolSize > 0 && worldPool == null) {
@@ -328,9 +360,6 @@ public class WorldManager implements WorldPoolHost {
     @Override
     public CompletableFuture<@Nullable BlockPos> findSpawn(ServerLevel overworld) {
         Config.SpawnNear spawnNear = activeSpawnNear;
-        return CompletableFuture.supplyAsync(
-            () -> SpawnSearch.findSpawn(overworld, spawnNear, server),
-            taskExecutor
-        );
+        return SpawnSearch.findSpawnAsync(overworld, spawnNear, server, taskExecutor);
     }
 }

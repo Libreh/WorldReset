@@ -5,8 +5,11 @@ import me.libreh.worldreset.mixin.world.MinecraftServerAccessor;
 import me.libreh.worldreset.mixin.world.TrackedEntityAccessor;
 import net.casual.arcade.dimensions.level.CustomLevel;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.LevelResource;
 import org.apache.commons.io.file.PathUtils;
@@ -18,6 +21,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 public class WorldDeletion {
@@ -30,16 +34,10 @@ public class WorldDeletion {
 
         for (CustomLevel level : levels) {
             ((MinecraftServerAccessor) server).getLevels().remove(level.dimension());
-            ServerLevelEvents.UNLOAD.invoker().onLevelUnload(server, level);
         }
 
         for (CustomLevel level : levels) {
-            var chunkMap = (ChunkMapAccessor) level.getChunkSource().chunkMap;
-            @SuppressWarnings("unchecked")
-            var trackers = new ArrayList<>(chunkMap.worldreset$getEntityMap().values());
-            for (Object tracker : trackers) {
-                chunkMap.worldreset$invokeRemoveEntity(((TrackedEntityAccessor) tracker).worldreset$getEntity());
-            }
+            retire(server, level);
         }
 
         ResetFlags.setSkipCloseSave(true);
@@ -62,6 +60,7 @@ public class WorldDeletion {
             for (String sub : CHUNK_SUBFOLDERS) {
                 Path subPath = dimPath.resolve(sub);
                 if (!Files.exists(subPath)) continue;
+                if (WorldBackup.retain(server, subPath, level.dimension().identifier().getPath() + "/" + sub)) continue;
                 Path temp = subPath.resolveSibling(sub + "_deleting_" + System.nanoTime());
                 try {
                     Files.move(subPath, temp);
@@ -98,26 +97,28 @@ public class WorldDeletion {
         }
     }
 
-    // ArcadeDimensions.delete() unregisters a level and recursively deletes its whole directory
-    // synchronously, on the caller's thread. Unregistering is cheap; walking and deleting every
-    // region/POI/entity file for however much terrain got generated is not, and has no reason to
-    // hold up the main thread. This does the cheap unregister inline (mirroring what
-    // ArcadeDimensions does internally) and hands the directory wipe to a background thread,
-    // same rename-then-async pattern as resetWorldChunks above.
     public static void deleteDimensionAsync(MinecraftServer server, CustomLevel level) {
         var accessor = (MinecraftServerAccessor) server;
         ResourceKey<Level> dimension = level.dimension();
         Path directory = accessor.getStorageSource().getDimensionPath(dimension);
 
         if (!accessor.getLevels().remove(dimension, level)) {
+            ServerLevel current = accessor.getLevels().get(dimension);
+            LOGGER.warn(
+                "Skipped close of {}: registry holds {} (leaks its chunk storage threads)",
+                dimension.identifier(),
+                current == null ? "no level for that key" : (current == level ? "the same instance" : "a different instance"));
             return;
         }
-        level.onUnload();
-        ServerLevelEvents.UNLOAD.invoker().onLevelUnload(server, level);
+        retire(server, level);
         try {
             level.close();
         } catch (IOException e) {
             LOGGER.error("Failed to close level {} before async delete", dimension.identifier(), e);
+        }
+
+        if (WorldBackup.retain(server, directory, dimension.identifier().getPath())) {
+            return;
         }
 
         Path toDelete = directory;
@@ -133,6 +134,36 @@ public class WorldDeletion {
 
         Path finalPath = toDelete;
         CompletableFuture.runAsync(() -> deleteQuietly(finalPath));
+    }
+
+    private static void retire(MinecraftServer server, CustomLevel level) {
+        ArcadePersistence.unmarkPersistent(level.dimension());
+        evictStragglerPlayers(server, level);
+
+        var chunkMap = (ChunkMapAccessor) level.getChunkSource().chunkMap;
+        @SuppressWarnings("unchecked")
+        var trackers = new ArrayList<>(chunkMap.worldreset$getEntityMap().values());
+        for (Object tracker : trackers) {
+            chunkMap.worldreset$invokeRemoveEntity(((TrackedEntityAccessor) tracker).worldreset$getEntity());
+        }
+
+        level.onUnload();
+        ServerLevelEvents.UNLOAD.invoker().onLevelUnload(server, level);
+    }
+
+    private static void evictStragglerPlayers(MinecraftServer server, CustomLevel level) {
+        if (level.players().isEmpty()) return;
+        ServerLevel fallback = server.overworld();
+        if (fallback == level) return;
+
+        BlockPos spawn = fallback.getRespawnData().pos();
+        for (ServerPlayer player : List.copyOf(level.players())) {
+            LOGGER.warn(
+                "Player {} was still in {} at deletion, moving to {}",
+                player.getName().getString(), level.dimension().identifier(), fallback.dimension().identifier()
+            );
+            player.teleportTo(fallback, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, Set.of(), 0.0F, 0.0F, true);
+        }
     }
 
     private static void deleteQuietly(Path path) {

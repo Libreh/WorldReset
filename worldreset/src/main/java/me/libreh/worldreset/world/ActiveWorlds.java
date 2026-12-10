@@ -29,6 +29,10 @@ public final class ActiveWorlds {
         return end;
     }
 
+    public boolean isManaged(Level level) {
+        return level == overworld || level == nether || level == end;
+    }
+
     public void set(CustomLevel overworld, CustomLevel nether, CustomLevel end) {
         this.overworld = overworld;
         this.nether = nether;

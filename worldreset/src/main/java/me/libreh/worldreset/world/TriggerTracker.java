@@ -10,6 +10,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
@@ -31,8 +32,14 @@ public class TriggerTracker {
         states.clear();
     }
 
-    public boolean notePortalUse(ServerPlayer player, Identifier blockId, ResourceKey<Level> originDimension) {
-        return note(state -> state.notePortal(player, blockId, originDimension));
+    public void resetStopTriggers() {
+        for (MinecraftPredicate trigger : ConfigManager.config().stopTriggers) {
+            states.remove(trigger);
+        }
+    }
+
+    public boolean notePortalUse(ServerPlayer player, Identifier blockId, ResourceKey<Level> from, @Nullable ResourceKey<Level> to) {
+        return note(state -> state.notePortal(player, blockId, from, to));
     }
 
     public boolean noteEntityDeath(Identifier entityId, Entity entity) {
@@ -41,6 +48,10 @@ public class TriggerTracker {
 
     public boolean noteAdvancement(ServerPlayer player, Identifier advancementId) {
         return note(state -> state.noteAdvancement(player, advancementId));
+    }
+
+    public boolean noteInventory(ServerPlayer player, Inventory inventory) {
+        return note(state -> state.noteInventory(player, inventory));
     }
 
     public boolean shouldStop() {
@@ -53,8 +64,6 @@ public class TriggerTracker {
 
     private boolean note(Predicate<TriggerState> event) {
         Config cfg = ConfigManager.config();
-        // Both lists must be visited every time (not short-circuited): an event can advance a
-        // trigger in one list even when a trigger in the other already fired this round.
         boolean stopAdvanced = noteAll(cfg.stopTriggers, event);
         boolean resetAdvanced = noteAll(cfg.resetTriggers, event);
         return stopAdvanced | resetAdvanced;

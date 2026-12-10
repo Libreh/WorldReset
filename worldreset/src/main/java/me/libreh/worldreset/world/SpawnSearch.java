@@ -21,6 +21,8 @@ import net.minecraft.world.level.levelgen.structure.StructureStart;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Random;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.function.Predicate;
 
 public final class SpawnSearch {
@@ -28,6 +30,18 @@ public final class SpawnSearch {
     private static final int SPAWN_SEARCH_RETRIES = 10;
 
     private SpawnSearch() {}
+
+    public static CompletableFuture<@Nullable BlockPos> findSpawnAsync(
+        ServerLevel overworld, Config.SpawnNear spawnNear, MinecraftServer server, Executor mainThread
+    ) {
+        if (spawnNear.type == SpawnType.NONE || spawnNear.target.isEmpty()) {
+            return SpawnFinder.findSpawnAsync(overworld, mainThread).thenApply(spawnPos -> {
+                WorldReset.LOGGER.info("Found world spawn: {}", spawnPos);
+                return spawnPos;
+            });
+        }
+        return CompletableFuture.supplyAsync(() -> findSpawn(overworld, spawnNear, server), mainThread);
+    }
 
     public static @Nullable BlockPos findSpawn(ServerLevel overworld, Config.SpawnNear spawnNear, MinecraftServer server) {
         if (spawnNear.type == SpawnType.NONE || spawnNear.target.isEmpty()) {

@@ -13,10 +13,6 @@ import net.minecraft.world.level.portal.TeleportTransition;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-// teleportToPortalDestination is the one place where the portal block and the actual teleport meet,
-// so portal triggers are noted here atomically. The credits path never reaches this call
-// (EndPortalBlock shows the credits instead of teleporting); ServerPlayerEndCreditsMixin covers it.
-// The spectator right-click path also lands here with no portalProcess, and is skipped.
 @Mixin(Entity.class)
 public class EntityMixin {
     @WrapOperation(
@@ -28,11 +24,12 @@ public class EntityMixin {
         Portal portal = instance.portalProcess != null
             ? ((PortalProcessorAccessor) instance.portalProcess).worldreset$getPortal()
             : null;
+        ServerLevel destination = transition.newLevel();
         Entity result = original.call(instance, transition);
         if (result instanceof ServerPlayer player && origin != null && portal instanceof Block block) {
             var worlds = WorldReset.worlds(origin.getServer());
             if (worlds != null) {
-                worlds.onPortalUsed(player, BuiltInRegistries.BLOCK.getKey(block), origin);
+                worlds.onPortalUsed(player, BuiltInRegistries.BLOCK.getKey(block), origin, destination);
             }
         }
         return result;

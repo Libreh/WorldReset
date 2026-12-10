@@ -1,14 +1,18 @@
 package me.libreh.worldreset.api;
 
+import me.libreh.worldreset.mixin.world.StatsCounterAccessor;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.Stat;
 import net.minecraft.stats.StatType;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 public class PlayerReset {
@@ -30,6 +34,7 @@ public class PlayerReset {
 
     public static void resetHealth(ServerPlayer player) {
         player.setRemainingFireTicks(0);
+        player.setTicksFrozen(0);
         player.setSharedFlagOnFire(false);
         player.setAirSupply(player.getMaxAirSupply());
         player.setHealth(player.getMaxHealth());
@@ -45,8 +50,21 @@ public class PlayerReset {
     }
 
     public static void resetStatistics(ServerPlayer player) {
-        for (StatType<?> statType : BuiltInRegistries.STAT_TYPE) {
-            resetStatsForType(player, statType);
+        var stats = ((StatsCounterAccessor) player.getStats()).worldreset$getStats();
+        List<Stat<?>> nonzero = new ArrayList<>();
+        synchronized (stats) {
+            var it = stats.object2IntEntrySet().iterator();
+            while (it.hasNext()) {
+                var entry = it.next();
+                if (entry.getIntValue() == 0) {
+                    it.remove();
+                } else {
+                    nonzero.add(entry.getKey());
+                }
+            }
+        }
+        for (Stat<?> stat : nonzero) {
+            player.resetStat(stat);
         }
     }
 
@@ -83,15 +101,5 @@ public class PlayerReset {
 
     public static void resetGameMode(ServerPlayer player, GameType gameType) {
         player.setGameMode(gameType);
-    }
-
-    private static <T> void resetStatsForType(ServerPlayer player, StatType<T> statType) {
-        var registry = statType.getRegistry();
-        for (Identifier id : registry.keySet()) {
-            Optional<? extends Holder.Reference<T>> entry = registry.get(id);
-            if (entry.isPresent()) {
-                player.resetStat(statType.get(entry.get().value()));
-            }
-        }
     }
 }

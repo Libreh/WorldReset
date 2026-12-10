@@ -19,21 +19,23 @@ public class CountdownManager {
     private final MinecraftServer server;
     private final TriggerTracker triggers;
     private final BooleanSupplier isResetting;
+    private final BooleanSupplier overlayHandledElsewhere;
 
     private boolean active;
     private int durationTicks;
     private int endTick;
     private int lastDisplayedSecond;
 
-    public CountdownManager(MinecraftServer server, TriggerTracker triggers, BooleanSupplier isResetting) {
+    public CountdownManager(MinecraftServer server, TriggerTracker triggers, BooleanSupplier isResetting, BooleanSupplier overlayHandledElsewhere) {
         this.server = server;
         this.triggers = triggers;
         this.isResetting = isResetting;
+        this.overlayHandledElsewhere = overlayHandledElsewhere;
     }
 
     public void startCountdown(long seconds) {
         this.durationTicks = (int) (seconds * TICKS_PER_SECOND);
-        triggers.reset();
+        triggers.resetStopTriggers();
         continueCountdown();
     }
 
@@ -57,13 +59,21 @@ public class CountdownManager {
             active = false;
             return;
         }
-        // Ceil so the display starts at the full duration and shows 1 during the final second.
         int secondsLeft = (remaining + TICKS_PER_SECOND - 1) / TICKS_PER_SECOND;
         if (secondsLeft != lastDisplayedSecond) {
             lastDisplayedSecond = secondsLeft;
-            updateTimerDisplay(secondsLeft);
-            playCountdownSounds(secondsLeft);
+            if (!overlayHandledElsewhere.getAsBoolean()) {
+                broadcastTimer(timerComponent(secondsLeft), true);
+            }
+            if (ConfigManager.config().countdownSounds) {
+                playCountdownSound(server, secondsLeft);
+            }
         }
+    }
+
+    public int secondsLeft() {
+        int remaining = endTick - server.getTickCount();
+        return Math.max(0, (remaining + TICKS_PER_SECOND - 1) / TICKS_PER_SECOND);
     }
 
     public void broadcastRestart() {
@@ -74,12 +84,15 @@ public class CountdownManager {
         broadcastTimer(Component.literal("Resetting...").setStyle(style), false);
     }
 
-    private void updateTimerDisplay(int secondsLeft) {
+    public static String format(int secondsLeft) {
+        return String.format("%02d:%02d", secondsLeft / 60, secondsLeft % 60);
+    }
+
+    public static Component timerComponent(int secondsLeft) {
         int minutes = secondsLeft / 60;
         int seconds = secondsLeft % 60;
-        String timeString = String.format("%02d:%02d", minutes, seconds);
         ChatFormatting formatting = minutes > 0 ? ChatFormatting.GRAY : (seconds > SOUND_THRESHOLD_SECONDS ? ChatFormatting.RED : ChatFormatting.DARK_RED);
-        broadcastTimer(Component.literal(timeString).withStyle(formatting), true);
+        return Component.literal(format(secondsLeft)).withStyle(formatting);
     }
 
     private void broadcastTimer(Component timerComponent, boolean overlay) {
@@ -88,8 +101,8 @@ public class CountdownManager {
         }
     }
 
-    private void playCountdownSounds(int secondsLeft) {
-        if (!ConfigManager.config().countdownSounds || secondsLeft > SOUND_THRESHOLD_SECONDS) {
+    public static void playCountdownSound(MinecraftServer server, int secondsLeft) {
+        if (secondsLeft > SOUND_THRESHOLD_SECONDS) {
             return;
         }
         final float basePitch = 2.0f;

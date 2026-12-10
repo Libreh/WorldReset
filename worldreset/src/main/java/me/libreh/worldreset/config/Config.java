@@ -29,6 +29,9 @@ public class Config {
     @SerializedName("pool_size")
     public int poolSize = 1;
 
+    @SerializedName("backup_limit")
+    public int backupLimit = 10;
+
     @SerializedName("preload_distance")
     public String preloadDistance = "4";
 
@@ -41,6 +44,33 @@ public class Config {
     @SerializedName("restart_message")
     public boolean restartMessage = true;
 
+    @SerializedName("clear_scoreboard")
+    public boolean clearScoreboard = true;
+
+    @SerializedName("clear_teams")
+    public boolean clearTeams = false;
+
+    @SerializedName("speedrun_timer")
+    public boolean speedrunTimer = false;
+
+    @SerializedName("death_handling")
+    public DeathHandling deathHandling = DeathHandling.VANILLA;
+
+    @SerializedName("lives")
+    public int lives = 0;
+
+    @SerializedName("auto_reset")
+    public boolean autoReset = true;
+
+    @SerializedName("auto_reset_delay")
+    public int autoResetDelay = 0;
+
+    @SerializedName("game_over")
+    public GameOverScreen gameOver = new GameOverScreen();
+
+    @SerializedName("victory")
+    public VictoryScreen victory = new VictoryScreen();
+
     @SerializedName("stop_triggers")
     public List<MinecraftPredicate> stopTriggers = defaultStopTriggers();
 
@@ -50,9 +80,10 @@ public class Config {
     private static List<MinecraftPredicate> defaultStopTriggers() {
         List<MinecraftPredicate> list = new ArrayList<>();
         list.add(new PortalEnterPredicate(
-            Identifier.parse("minecraft:end_portal"),
+            Optional.of(Identifier.parse("minecraft:end_portal")),
             false,
             Optional.of(Identifier.parse("minecraft:the_end")),
+            Optional.empty(),
             Optional.empty()
         ));
         list.add(new AdvancementPredicate(
@@ -70,6 +101,8 @@ public class Config {
             .build();
         list.add(new EntityDeathPredicate(
             Identifier.parse("minecraft:player"),
+            1,
+            true,
             Optional.of(BuiltinPredicates.vanillaEntityPredicate(filter))
         ));
         return list;
@@ -117,6 +150,38 @@ public class Config {
         @Override
         public int hashCode() {
             return Objects.hash(type, target, offset, requireSurface);
+        }
+    }
+
+    public static class RunEndScreen {
+        @SerializedName("enabled")
+        public boolean enabled = false;
+
+        @SerializedName("title")
+        public String title;
+
+        @SerializedName("subtitle")
+        public String subtitle = "%worldreset:final_time%";
+
+        @SerializedName("spectator")
+        public boolean spectator;
+
+        // Gson only runs field defaults through a no-arg constructor, hence one subclass per screen.
+        RunEndScreen(String title, boolean spectator) {
+            this.title = title;
+            this.spectator = spectator;
+        }
+    }
+
+    public static class GameOverScreen extends RunEndScreen {
+        public GameOverScreen() {
+            super("<red><bold>Game Over!", true);
+        }
+    }
+
+    public static class VictoryScreen extends RunEndScreen {
+        public VictoryScreen() {
+            super("<gold><bold>Victory!", false);
         }
     }
 

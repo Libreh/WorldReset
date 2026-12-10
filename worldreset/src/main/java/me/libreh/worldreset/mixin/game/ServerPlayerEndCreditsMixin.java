@@ -13,15 +13,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ServerPlayerEndCreditsMixin {
     private static final Identifier END_PORTAL = Identifier.withDefaultNamespace("end_portal");
 
-    // Entering the end fountain without having seen the credits shows the credits screen instead
-    // of teleporting, so the handlePortal path in EntityMixin never fires; note the portal use here.
     @Inject(method = "showEndCredits", at = @At("HEAD"))
     private void worldreset$onShowEndCredits(CallbackInfo ci) {
         ServerPlayer self = (ServerPlayer) (Object) this;
         var worlds = WorldReset.worlds(self.level().getServer());
         if (worlds == null) return;
         if (self.level() instanceof ServerLevel level) {
-            worlds.onPortalUsed(self, END_PORTAL, level);
+            worlds.onPortalUsed(self, END_PORTAL, level, null);
         }
     }
 }

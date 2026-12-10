@@ -27,6 +27,10 @@ dependencies {
     localRuntime "eu.pb4:predicate-api:0.10.0+26.3"
     include "eu.pb4:predicate-api:0.10.0+26.3"
 
+    compileOnly "eu.pb4:placeholder-api:${project.placeholder_api_version}"
+    localRuntime "eu.pb4:placeholder-api:${project.placeholder_api_version}"
+    include "eu.pb4:placeholder-api:${project.placeholder_api_version}"
+
     compileOnly "net.casualchampionships:arcade-dimensions:${project.arcade_version}"
     compileOnly "net.casualchampionships:arcade-event-registry:${project.arcade_version}"
     compileOnly "net.casualchampionships:arcade-events-server:${project.arcade_version}"
@@ -62,6 +66,7 @@ if (System.getenv("MODRINTH")) {
             required.project "fabric-api"
             required.project "fabric-language-kotlin"
             embedded.project "fabric-permissions-api"
+            embedded.project "placeholder-api"
         }
     }
 

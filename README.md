@@ -5,7 +5,9 @@ The timer can be stopped using /worldreset stop or a stop predicate.
 
 Make world spawn be set near a specific biome or structure, fine-tune player state resets, and change world pool size.
 
-Integrates with [Fabric Permissions API](https://github.com/lucko/fabric-permissions-api) (used by [LuckPerms](https://modrinth.com/plugin/luckperms), [PlayerRoles](https://modrinth.com/mod/player-roles)), and [Predicate API](https://github.com/Patbox/PredicateAPI) for custom predicates.
+Optionally run each world as a speedrun: a timer that starts on first input, shared lives, game over and victory screens, and spectator deaths.
+
+Integrates with [Fabric Permissions API](https://github.com/lucko/fabric-permissions-api) (used by [LuckPerms](https://modrinth.com/plugin/luckperms), [PlayerRoles](https://modrinth.com/mod/player-roles)), [Predicate API](https://github.com/Patbox/PredicateAPI) for custom predicates, and [Placeholder API](https://placeholders.pb4.eu/) for placeholders.
 
 ## Commands and permissions
 
@@ -24,9 +26,12 @@ Integrates with [Fabric Permissions API](https://github.com/lucko/fabric-permiss
 | /worldreset triggers list [stop\|reset] | worldreset.triggers | Lists triggers (default: both)                                           |
 | /worldreset triggers clear [stop\|reset] | worldreset.triggers | Clears triggers (default: both)                                          |
 | /worldreset triggers remove <stop\|reset> <index> | worldreset.triggers | Removes a trigger by index                                               |
-| /worldreset triggers add <stop\|reset> portal <block> [origin_dimension] [require_all_players] | worldreset.triggers | Adds a portal enter trigger (origin_dimension: e.g. minecraft:overworld) |
-| /worldreset triggers add <stop\|reset> death <entity> | worldreset.triggers | Adds an entity death trigger                                             |
+| /worldreset triggers add <stop\|reset> portal <block> [from] [to] [require_all_players] | worldreset.triggers | Adds a portal enter trigger (from/to: dimensions, e.g. minecraft:overworld) |
+| /worldreset triggers add <stop\|reset> death <entity> [count] [per_player] | worldreset.triggers | Adds an entity death trigger (count: deaths needed, default 1)            |
+| /worldreset triggers add <stop\|reset> item <item> [count] [require_all_players] | worldreset.triggers | Adds an item collected trigger (count: items needed, default 1)          |
 | /worldreset triggers add <stop\|reset> advancement <id> [require_all_players] | worldreset.triggers | Adds an advancement trigger                                              |
+| /worldreset start | worldreset.start | Ends the current run and starts a new one in a fresh world |
+| /worldreset lives <count> | worldreset.lives | Sets the shared lives per run (0 disables lives) |
 | /reset [seed] | worldreset.reset | Alias for /worldreset reset                                              |
 
 `/wr` is an alias for `/worldreset`. All permissions default to operator level 2.
@@ -52,12 +57,44 @@ Durations support seconds (`15`/`15s`), minutes (`3m`), hours (`2h`), days (`7d`
   "countdown_sounds": true,
   // Enable restart chat message
   "restart_message": true,
+  // Remove every scoreboard objective on reset (includes objectives owned by datapacks and other mods)
+  "clear_scoreboard": true,
+  // Remove every team on reset, along with their members, colors and options
+  "clear_teams": false,
+  // Show a speedrun timer on the action bar. It starts once any player moves or looks around after a reset
+  // and stops on a stop trigger. The time is always tracked for placeholders, this only toggles the display
+  "speedrun_timer": false,
+  // "vanilla": normal death screen and respawn
+  // "spectator": no death screen, the player drops their items and spectates until the next reset
+  "death_handling": "vanilla",
+  // Shared lives per run, every player death uses one and the run ends as game over at 0 (0 disables lives)
+  "lives": 0,
+  // Reset automatically once a run ends; if false, players wait until someone runs /worldreset start
+  "auto_reset": true,
+  // Seconds to count down before the automatic reset (0 resets immediately)
+  "auto_reset_delay": 0,
+  // Shown when a reset trigger fires or lives run out. Title and subtitle support Placeholder API
+  // placeholders and Text Placeholder formatting (e.g. "<red><bold>")
+  "game_over": {
+    "enabled": false,
+    "title": "<red><bold>Game Over!",
+    "subtitle": "%worldreset:final_time%",
+    // Switch every player in the game worlds to spectator
+    "spectator": true
+  },
+  // When enabled, a stop trigger ends the run as a victory instead of only stopping the timers
+  "victory": {
+    "enabled": false,
+    "title": "<gold><bold>Victory!",
+    "subtitle": "%worldreset:final_time%",
+    "spectator": false
+  },
   // Triggers that stop the countdown timer early
   "stop_triggers": [
     {
       "type": "worldreset:portal_enter",
       "block": "minecraft:end_portal",
-      "origin_dimension": "minecraft:the_end",
+      "from": "minecraft:the_end",
       "require_all_players": false
     },
     {
@@ -127,13 +164,21 @@ Durations support seconds (`15`/`15s`), minutes (`3m`), hours (`2h`), days (`7d`
 
 Trigger types (used in both `stop_triggers` and `reset_triggers`):
 - `worldreset:portal_enter` - triggers when a player enters a portal block
-  - `block`: the portal block identifier (e.g. `minecraft:end_portal`)
-  - `origin_dimension`: optional, the dimension the player must be in (e.g. `minecraft:overworld` for stronghold portal, `minecraft:the_end` for exit portal)
+  - `block`: optional, the portal block identifier (e.g. `minecraft:end_portal`); any portal block if omitted
+  - `from`: optional, the dimension the player leaves (e.g. `minecraft:overworld` for stronghold portal, `minecraft:the_end` for exit portal)
+  - `to`: optional, the dimension the player arrives in. The end credits portal has no destination yet when it fires, so use `from` to match beating the game
   - `require_all_players`: if true, all players must enter; if false, any player (default: false)
   - `filter`: optional [Predicate API](https://github.com/Patbox/PredicateAPI) predicate for player-level matching
 - `worldreset:entity_death` - triggers when an entity dies
   - `entity`: the entity type identifier (e.g. `minecraft:ender_dragon`)
+  - `count`: optional, how many matching deaths are needed (default: 1)
+  - `per_player`: if true, `count` is per player instead of a server-wide total (default: false). Only meaningful for players, since other entities die once
   - `filter`: optional Predicate API predicate for entity-level matching
+- `worldreset:item` - triggers when a player has collected an item, by any means (pickup, crafting, `/give`)
+  - `item`: the item identifier (e.g. `minecraft:diamond`)
+  - `count`: optional, how many of the item the player must hold at once (default: 1)
+  - `require_all_players`: if true, all players must collect it; if false, any player (default: false)
+  - `filter`: optional Predicate API predicate for player-level matching
 - `worldreset:advancement` - triggers when a player earns an advancement
   - `advancement`: the advancement identifier (e.g. `minecraft:end/kill_dragon`)
   - `require_all_players`: if true, all players must earn it; if false, any player (default: false)
@@ -154,6 +199,23 @@ Example with a filter (only counts survival players entering the end portal):
   }
 }
 ```
+
+## Placeholders
+
+Available anywhere [Placeholder API](https://placeholders.pb4.eu/) is supported (scoreboards, tab lists, chat), as well as in the game over and victory titles:
+
+| Placeholder | Value |
+|---|---|
+| `%worldreset:time%` | Speedrun time of the current run (`HH:MM:SS`) |
+| `%worldreset:final_time%` | Time the run ended at, empty while it is still going |
+| `%worldreset:deaths%` | Player deaths this run |
+| `%worldreset:lives%` | Configured lives, empty when lives are disabled |
+| `%worldreset:lives_left%` | Lives remaining this run, empty when lives are disabled |
+| `%worldreset:countdown%` | Time until the next reset (`MM:SS`), empty when no countdown is running |
+| `%worldreset:state%` | `waiting`, `running`, `game_over` or `victory` |
+
+Lives are counted separately from `reset_triggers`. The default player death reset trigger ends the run on the first death, so remove it when using lives.
+The speedrun timer is not saved, so after a server restart it waits for input again.
 
 ## Credits
 - [The World Resets every 5 Minutes, Can we beat it?](https://www.youtube.com/watch?v=--IQ56rqYhE) [inspiration]
