@@ -9,7 +9,6 @@ public enum SpawnType {
     @SerializedName("structure") STRUCTURE,
     @SerializedName("biome") BIOME;
 
-    // Lowercase for logs and command feedback; JSON serialization is driven by @SerializedName, not this.
     @Override
     public String toString() {
         return name().toLowerCase(Locale.ROOT);

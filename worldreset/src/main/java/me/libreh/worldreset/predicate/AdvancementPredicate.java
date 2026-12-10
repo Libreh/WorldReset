@@ -21,7 +21,7 @@ public final class AdvancementPredicate extends AbstractPredicate implements Tri
 
     public static final MapCodec<AdvancementPredicate> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             Identifier.CODEC.fieldOf("advancement").forGetter(AdvancementPredicate::advancement),
-            Codec.BOOL.optionalFieldOf("require_all_players", false).forGetter(AdvancementPredicate::requireAllPlayers),
+            Codec.BOOL.optionalFieldOf("require_all_players").xmap(all -> all.orElse(false), Optional::of).forGetter(AdvancementPredicate::requireAllPlayers),
             PredicateRegistry.CODEC.optionalFieldOf("filter").forGetter(AdvancementPredicate::filter)
     ).apply(instance, AdvancementPredicate::new));
 

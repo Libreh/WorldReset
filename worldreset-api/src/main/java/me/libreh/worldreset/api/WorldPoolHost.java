@@ -15,4 +15,16 @@ public interface WorldPoolHost {
     float resolvePreloadDistance(MinecraftServer server);
 
     CompletableFuture<@Nullable BlockPos> findSpawn(ServerLevel overworld);
+
+    default boolean isolateLevelProperties() {
+        return false;
+    }
+
+    default boolean throttlePool() {
+        return false;
+    }
+
+    default int poolWorkerThreads() {
+        return PoolExecutor.autoThreads();
+    }
 }

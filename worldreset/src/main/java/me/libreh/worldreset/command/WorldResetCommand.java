@@ -17,6 +17,7 @@ import me.libreh.worldreset.config.ConfigManager;
 import me.libreh.worldreset.config.SpawnType;
 import me.libreh.worldreset.predicate.AdvancementPredicate;
 import me.libreh.worldreset.predicate.EntityDeathPredicate;
+import me.libreh.worldreset.predicate.ItemCollectedPredicate;
 import me.libreh.worldreset.predicate.PortalEnterPredicate;
 import me.libreh.worldreset.predicate.Trigger;
 import me.libreh.worldreset.util.TimeUtil;
@@ -73,6 +74,13 @@ public final class WorldResetCommand {
                         .then(Commands.argument("seed", StringArgumentType.word())
                                 .suggests((ctx, builder) -> builder.suggest("random").buildFuture())
                                 .executes(ctx -> resetWorlds(ctx.getSource(), StringArgumentType.getString(ctx, "seed")))))
+                .then(Commands.literal("start")
+                        .requires(src -> WorldReset.hasPermission(src, "start"))
+                        .executes(ctx -> startRun(ctx.getSource())))
+                .then(Commands.literal("lives")
+                        .requires(src -> WorldReset.hasPermission(src, "lives"))
+                        .then(Commands.argument("count", IntegerArgumentType.integer(0))
+                                .executes(WorldResetCommand::setLives)))
                 .then(Commands.literal("reload")
                         .requires(src -> WorldReset.hasPermission(src, "reload"))
                         .executes(ctx -> reloadConfig(ctx.getSource())))
@@ -134,22 +142,48 @@ public final class WorldResetCommand {
         return Commands.literal(listType.label())
                 .then(Commands.literal("portal")
                         .then(Commands.argument("block", ResourceArgument.resource(buildContext, Registries.BLOCK))
-                                .executes(ctx -> addPortalTrigger(ctx, listType, Optional.empty(), false))
+                                .executes(ctx -> addPortalTrigger(ctx, listType, Optional.empty(), Optional.empty(), false))
                                 .then(Commands.argument("require_all_players", BoolArgumentType.bool())
-                                        .executes(ctx -> addPortalTrigger(ctx, listType, Optional.empty(),
+                                        .executes(ctx -> addPortalTrigger(ctx, listType, Optional.empty(), Optional.empty(),
                                                 BoolArgumentType.getBool(ctx, "require_all_players"))))
-                                .then(Commands.argument("origin_dimension", IdentifierArgument.id())
-                                        .suggests((ctx, builder) -> SharedSuggestionProvider.suggestResource(
-                                                ctx.getSource().getServer().levelKeys().stream().map(ResourceKey::identifier), builder))
+                                .then(Commands.argument("from", IdentifierArgument.id())
+                                        .suggests(WorldResetCommand::suggestDimensions)
                                         .executes(ctx -> addPortalTrigger(ctx, listType,
-                                                Optional.of(IdentifierArgument.getId(ctx, "origin_dimension")), false))
+                                                Optional.of(IdentifierArgument.getId(ctx, "from")), Optional.empty(), false))
                                         .then(Commands.argument("require_all_players", BoolArgumentType.bool())
                                                 .executes(ctx -> addPortalTrigger(ctx, listType,
-                                                        Optional.of(IdentifierArgument.getId(ctx, "origin_dimension")),
-                                                        BoolArgumentType.getBool(ctx, "require_all_players")))))))
+                                                        Optional.of(IdentifierArgument.getId(ctx, "from")), Optional.empty(),
+                                                        BoolArgumentType.getBool(ctx, "require_all_players"))))
+                                        .then(Commands.argument("to", IdentifierArgument.id())
+                                                .suggests(WorldResetCommand::suggestDimensions)
+                                                .executes(ctx -> addPortalTrigger(ctx, listType,
+                                                        Optional.of(IdentifierArgument.getId(ctx, "from")),
+                                                        Optional.of(IdentifierArgument.getId(ctx, "to")), false))
+                                                .then(Commands.argument("require_all_players", BoolArgumentType.bool())
+                                                        .executes(ctx -> addPortalTrigger(ctx, listType,
+                                                                Optional.of(IdentifierArgument.getId(ctx, "from")),
+                                                                Optional.of(IdentifierArgument.getId(ctx, "to")),
+                                                                BoolArgumentType.getBool(ctx, "require_all_players"))))))))
                 .then(Commands.literal("death")
                         .then(Commands.argument("entity", ResourceArgument.resource(buildContext, Registries.ENTITY_TYPE))
-                                .executes(ctx -> addDeathTrigger(ctx, listType))))
+                                .executes(ctx -> addDeathTrigger(ctx, listType, 1, false))
+                                .then(Commands.argument("count", IntegerArgumentType.integer(1))
+                                        .executes(ctx -> addDeathTrigger(ctx, listType,
+                                                IntegerArgumentType.getInteger(ctx, "count"), false))
+                                        .then(Commands.argument("per_player", BoolArgumentType.bool())
+                                                .executes(ctx -> addDeathTrigger(ctx, listType,
+                                                        IntegerArgumentType.getInteger(ctx, "count"),
+                                                        BoolArgumentType.getBool(ctx, "per_player")))))))
+                .then(Commands.literal("item")
+                        .then(Commands.argument("item", ResourceArgument.resource(buildContext, Registries.ITEM))
+                                .executes(ctx -> addItemTrigger(ctx, listType, 1, false))
+                                .then(Commands.argument("count", IntegerArgumentType.integer(1))
+                                        .executes(ctx -> addItemTrigger(ctx, listType,
+                                                IntegerArgumentType.getInteger(ctx, "count"), false))
+                                        .then(Commands.argument("require_all_players", BoolArgumentType.bool())
+                                                .executes(ctx -> addItemTrigger(ctx, listType,
+                                                        IntegerArgumentType.getInteger(ctx, "count"),
+                                                        BoolArgumentType.getBool(ctx, "require_all_players")))))))
                 .then(Commands.literal("advancement")
                         .then(Commands.argument("advancement", IdentifierArgument.id())
                                 .suggests((ctx, builder) -> SharedSuggestionProvider.suggestResource(
@@ -166,6 +200,33 @@ public final class WorldResetCommand {
             source.sendSuccess(WorldManager::queuedResetMessage, false);
         }
         return 1;
+    }
+
+    private static int startRun(CommandSourceStack source) {
+        if (!WorldReset.worlds(source.getServer()).start()) {
+            source.sendSuccess(WorldManager::queuedResetMessage, false);
+        }
+        return 1;
+    }
+
+    private static int setLives(CommandContext<CommandSourceStack> ctx) {
+        int lives = IntegerArgumentType.getInteger(ctx, "count");
+        ConfigManager.config().lives = lives;
+        ConfigManager.save();
+        MutableComponent message = Component.literal(lives > 0 ? "Lives set to " + lives : "Lives disabled");
+        if (lives > 0 && hasPlayerDeathResetTrigger()) {
+            message.append(CommonComponents.NEW_LINE)
+                .append(Component.literal("A player death reset trigger is also configured and will end the run on the first death")
+                    .withStyle(ChatFormatting.YELLOW));
+        }
+        ctx.getSource().sendSuccess(() -> message, false);
+        return 1;
+    }
+
+    private static boolean hasPlayerDeathResetTrigger() {
+        Identifier player = Identifier.withDefaultNamespace("player");
+        return ConfigManager.config().resetTriggers.stream()
+                .anyMatch(trigger -> trigger instanceof EntityDeathPredicate death && death.entity().equals(player));
     }
 
     private static int reloadConfig(CommandSourceStack source) {
@@ -287,20 +348,35 @@ public final class WorldResetCommand {
         return 1;
     }
 
-    private static int addPortalTrigger(CommandContext<CommandSourceStack> ctx, TriggerList listType, Optional<Identifier> originDimension, boolean requireAll) throws CommandSyntaxException {
+    private static CompletableFuture<Suggestions> suggestDimensions(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+        return SharedSuggestionProvider.suggestResource(
+                ctx.getSource().getServer().levelKeys().stream().map(ResourceKey::identifier), builder);
+    }
+
+    private static int addPortalTrigger(CommandContext<CommandSourceStack> ctx, TriggerList listType, Optional<Identifier> from, Optional<Identifier> to, boolean requireAll) throws CommandSyntaxException {
         var holder = ResourceArgument.getResource(ctx, "block", Registries.BLOCK);
         Identifier id = holder.key().identifier();
-        PortalEnterPredicate entry = new PortalEnterPredicate(id, requireAll, originDimension, Optional.empty());
+        PortalEnterPredicate entry = new PortalEnterPredicate(Optional.of(id), requireAll, from, to, Optional.empty());
         getTriggers(listType).add(entry);
         ConfigManager.save();
         ctx.getSource().sendSuccess(() -> Component.literal("Added " + listType.label() + " trigger: " + describe(entry)), false);
         return 1;
     }
 
-    private static int addDeathTrigger(CommandContext<CommandSourceStack> ctx, TriggerList listType) throws CommandSyntaxException {
+    private static int addItemTrigger(CommandContext<CommandSourceStack> ctx, TriggerList listType, int count, boolean requireAll) throws CommandSyntaxException {
+        var holder = ResourceArgument.getResource(ctx, "item", Registries.ITEM);
+        Identifier id = holder.key().identifier();
+        ItemCollectedPredicate entry = new ItemCollectedPredicate(id, count, requireAll, Optional.empty());
+        getTriggers(listType).add(entry);
+        ConfigManager.save();
+        ctx.getSource().sendSuccess(() -> Component.literal("Added " + listType.label() + " trigger: " + describe(entry)), false);
+        return 1;
+    }
+
+    private static int addDeathTrigger(CommandContext<CommandSourceStack> ctx, TriggerList listType, int count, boolean perPlayer) throws CommandSyntaxException {
         var holder = ResourceArgument.getResource(ctx, "entity", Registries.ENTITY_TYPE);
         Identifier id = holder.key().identifier();
-        EntityDeathPredicate entry = new EntityDeathPredicate(id, Optional.empty());
+        EntityDeathPredicate entry = new EntityDeathPredicate(id, count, perPlayer, Optional.empty());
         getTriggers(listType).add(entry);
         ConfigManager.save();
         ctx.getSource().sendSuccess(() -> Component.literal("Added " + listType.label() + " trigger: " + describe(entry)), false);

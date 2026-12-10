@@ -6,19 +6,27 @@ import net.casual.arcade.dimensions.level.vanilla.VanillaLikeLevels;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ForkJoinWorkerThread;
+import java.util.stream.Collectors;
 
 public class WorldPool {
     private static final Logger LOGGER = LoggerFactory.getLogger(WorldPool.class);
     private static final int STALL_TICKS = 20 * 90;
+    private static final int STALL_DUMP_FRAMES = 12;
     private static final BlockPos FALLBACK_PRELOAD_CENTER = new BlockPos(0, 64, 0);
 
     private final MinecraftServer server;
@@ -26,10 +34,14 @@ public class WorldPool {
     private final ServerTaskExecutor taskExecutor;
     private final WorldPreloader preloader;
     private final String modId;
+    private final PoolExecutor poolExecutor = new PoolExecutor();
 
     private final ConcurrentLinkedQueue<PooledWorlds> readyPool = new ConcurrentLinkedQueue<>();
+    private final Map<ResourceKey<Level>, List<ChunkPos>> heldChunks = new HashMap<>();
     private PoolState state = PoolState.IDLE;
-    private long stateEnteredAtTick = -1;
+    private long lastProgressTick = -1;
+    private long lastProgressMark = -1;
+    private boolean demanded;
 
     private long pendingSeed;
     private VanillaLikeLevels pendingLevels;
@@ -63,16 +75,57 @@ public class WorldPool {
 
     private void setState(PoolState newState) {
         this.state = newState;
-        this.stateEnteredAtTick = server.getTickCount();
+        this.lastProgressTick = server.getTickCount();
+        this.lastProgressMark = progressMark();
+    }
+
+    private long progressMark() {
+        return poolExecutor.completedTasks() + preloader.getLoadedChunkCount();
+    }
+
+    public boolean isOnDemand() {
+        return host.maxPoolSize() <= 0;
+    }
+
+    private int capacity() {
+        return Math.max(1, host.maxPoolSize());
     }
 
     private boolean isStalled() {
-        return stateEnteredAtTick >= 0 && server.getTickCount() - stateEnteredAtTick > STALL_TICKS;
+        long mark = progressMark();
+        if (mark != lastProgressMark) {
+            lastProgressMark = mark;
+            lastProgressTick = server.getTickCount();
+            return false;
+        }
+        return lastProgressTick >= 0 && server.getTickCount() - lastProgressTick > STALL_TICKS;
+    }
+
+    private void logStall() {
+        LOGGER.error("WorldPool: no progress in {} for over {} ticks (preload {}/{} chunks, {} chunk tasks, throttled={}), forcing recovery",
+            state, STALL_TICKS, preloader.getLoadedChunkCount(), preloader.getTotalChunkCount(),
+            poolExecutor.completedTasks(), poolExecutor.isThrottled());
+        Thread.getAllStackTraces().forEach((thread, stack) -> {
+            boolean worker = thread instanceof ForkJoinWorkerThread || thread.getName().startsWith("IO-Worker");
+            if (!worker || stack.length == 0 || isIdleWorker(stack)) return;
+            String frames = Arrays.stream(stack).limit(STALL_DUMP_FRAMES)
+                .map(StackTraceElement::toString)
+                .collect(Collectors.joining("\n\tat "));
+            LOGGER.error("WorldPool stall | {} ({}):\n\tat {}", thread.getName(), thread.getState(), frames);
+        });
+    }
+
+    private static boolean isIdleWorker(StackTraceElement[] stack) {
+        for (int i = 0; i < Math.min(6, stack.length); i++) {
+            String method = stack[i].getMethodName();
+            if (method.equals("awaitWork") || method.equals("getTask")) return true;
+        }
+        return false;
     }
 
     public void kickOff(long seed) {
-        if (state != PoolState.IDLE || readyPool.size() >= host.maxPoolSize()) {
-            if (readyPool.size() >= host.maxPoolSize()) {
+        if (state != PoolState.IDLE || readyPool.size() >= capacity()) {
+            if (readyPool.size() >= capacity()) {
                 LOGGER.warn("WorldPool.kickOff called while pool is full (size={}), ignoring", readyPool.size());
             } else {
                 LOGGER.warn("WorldPool.kickOff called while state is {}, ignoring", state);
@@ -89,13 +142,15 @@ public class WorldPool {
     }
 
     public void tick(boolean allowKickOff) {
+        poolExecutor.update(host.throttlePool(), host.poolWorkerThreads());
         if (state != PoolState.IDLE && isStalled()) {
-            LOGGER.error("WorldPool: stuck in {} for over {} ticks, forcing recovery", state, STALL_TICKS);
+            logStall();
             cleanup();
         }
         switch (state) {
             case IDLE -> {
-                if (allowKickOff && readyPool.size() < host.maxPoolSize()) {
+                boolean wanted = !isOnDemand() || demanded;
+                if (allowKickOff && wanted && readyPool.size() < capacity()) {
                     kickOff(host.nextSeed());
                 }
             }
@@ -136,13 +191,14 @@ public class WorldPool {
     }
 
     private VanillaLikeLevels buildPoolWorlds(long seed) {
-        return GameWorlds.create(
+        return poolExecutor.capture(() -> GameWorlds.create(
             server,
             generatePoolKey("overworld"),
             generatePoolKey("nether"),
             generatePoolKey("end"),
-            seed
-        );
+            seed,
+            host.isolateLevelProperties()
+        ));
     }
 
     private void tickSpawnFinding() {
@@ -173,7 +229,7 @@ public class WorldPool {
         }
 
         preloader.reset();
-        preloadFuture = preloader.startPreloading(pendingOverworld, center, distance);
+        preloadFuture = preloader.startPreloading(pendingOverworld, center, distance, true);
         setState(PoolState.PRELOADING);
         LOGGER.info("WorldPool: preloading terrain");
     }
@@ -197,19 +253,56 @@ public class WorldPool {
             pendingSpawn
         );
         readyPool.add(pooled);
+        demanded = false;
+        heldChunks.put(pooled.overworld().dimension(), preloader.takeHeldChunks());
         setState(PoolState.IDLE);
+        preloader.reset();
+        preloadFuture = null;
         pendingLevels = null;
         pendingOverworld = null;
         pendingSpawn = null;
         LOGGER.info("WorldPool: world ready (seed={}), pool size={}", pooled.seed(), readyPool.size());
     }
 
+    public boolean finalizePendingEarly() {
+        if (state != PoolState.PRELOADING || pendingLevels == null) return false;
+        int loaded = preloader.getLoadedChunkCount();
+        int total = preloader.getTotalChunkCount();
+        finalizePool();
+        LOGGER.info("WorldPool: published preloading world early ({}/{} chunks warmed)", loaded, total);
+        return true;
+    }
+
+    public void request() {
+        if (!isOnDemand() || demanded || !readyPool.isEmpty()) return;
+        demanded = true;
+        LOGGER.info("WorldPool: world requested on demand");
+    }
+
     @Nullable
     public PooledWorlds claim() {
         PooledWorlds result = readyPool.poll();
-        if (result == null) return null;
+        if (result == null) {
+            // Missing claims count as a request so on-demand hosts can keep polling claim() as is.
+            request();
+            return null;
+        }
+        handOverHeldChunks(result.overworld());
+        poolExecutor.release(result.overworld().dimension());
+        poolExecutor.release(result.nether().dimension());
+        poolExecutor.release(result.end().dimension());
         LOGGER.info("WorldPool: claimed pooled world, remaining={}", readyPool.size());
         return result;
+    }
+
+    private void handOverHeldChunks(ServerLevel overworld) {
+        List<ChunkPos> held = heldChunks.remove(overworld.dimension());
+        if (held == null) return;
+        ServerChunkCache chunkSource = overworld.getChunkSource();
+        for (ChunkPos pos : held) {
+            chunkSource.addTicketWithRadius(WorldPreloader.SPAWN_HOLD_TICKET, pos, 0);
+            chunkSource.removeTicketWithRadius(WorldPreloader.POOL_HOLD_TICKET, pos, 0);
+        }
     }
 
     public void registerPooledWorlds(PooledWorlds pooled) {
@@ -221,9 +314,12 @@ public class WorldPool {
         server.getPlayerList().addWorldborderListener(pooled.end());
     }
 
-    // Keys of the previously adopted trio; lets hosts delete leftovers that survived a reset.
     public List<ResourceKey<Level>> getPreviousPoolKeys() {
         return previousKeys;
+    }
+
+    public WorldPreloader getPreloader() {
+        return preloader;
     }
 
     public boolean isReady() {
@@ -232,6 +328,10 @@ public class WorldPool {
 
     public PoolState getState() {
         return state;
+    }
+
+    public boolean isThrottled() {
+        return poolExecutor.isThrottled();
     }
 
     public int getReadyCount() {
@@ -248,9 +348,8 @@ public class WorldPool {
         while ((pooled = readyPool.poll()) != null) {
             deletePooledLevels(pooled.overworld(), pooled.nether(), pooled.end());
         }
+        heldChunks.clear();
         preloader.reset();
-        // Cancelling leaves these non-null; a cancelled future still reports isDone(), so the next
-        // kickOff's tick* would see it as "done" and getNow() would throw CancellationException.
         if (preloadFuture != null) {
             preloadFuture.cancel(false);
             preloadFuture = null;
@@ -260,7 +359,16 @@ public class WorldPool {
             spawnSearchFuture = null;
         }
         if (worldCreationFuture != null) {
-            worldCreationFuture.cancel(false);
+            if (!worldCreationFuture.cancel(false) && !worldCreationFuture.isCompletedExceptionally()) {
+                VanillaLikeLevels created = worldCreationFuture.getNow(null);
+                if (created != null) {
+                    deletePooledLevels(
+                        created.getOrThrow(VanillaDimension.Overworld),
+                        created.getOrThrow(VanillaDimension.Nether),
+                        created.getOrThrow(VanillaDimension.End)
+                    );
+                }
+            }
             worldCreationFuture = null;
         }
         if (pendingLevels != null) {
@@ -278,6 +386,7 @@ public class WorldPool {
 
     private void deletePooledLevels(CustomLevel... levels) {
         for (CustomLevel level : levels) {
+            poolExecutor.forget(level.dimension());
             WorldDeletion.deleteDimensionAsync(server, level);
         }
     }

@@ -7,11 +7,6 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 
 import java.util.concurrent.CompletableFuture;
 
-// C2MEStorageVanillaInterface.close() overrides the vanilla IOWorker.close() without calling super,
-// so WorldReset's IOWorkerSkipCloseMixin can't reach it, and every reset blocks the server thread on
-// backend.close().join() once per storage worker (chunks, POI, entities x3 dimensions = 9 joins).
-// During a reset the region dirs are renamed and deleted right after, so don't wait: let
-// backend.close() fire (it still stops the thread and releases file handles) and skip the join.
 @Mixin(targets = "com.ishland.c2me.rewrites.chunkio.common.C2MEStorageVanillaInterface", remap = false)
 public class C2meStorageCloseJoinMixin {
     @Redirect(

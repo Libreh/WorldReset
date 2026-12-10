@@ -1,3 +1,4 @@
 accessWidener v1 official
 
 accessible method net/minecraft/server/MinecraftServer tickConnection ()V
+accessible method net/minecraft/world/entity/LivingEntity dropAllDeathLoot (Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/damagesource/DamageSource;)V

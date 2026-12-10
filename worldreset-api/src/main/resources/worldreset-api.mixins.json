@@ -5,19 +5,25 @@
   "mixins": [
     "world.ChunkMapAccessor",
     "world.EnderDragonFightAccessor",
-    "world.IOWorkerSkipCloseMixin",
+    "world.IOWorkerSkipPendingWritesMixin",
     "world.MinecraftServerAccessor",
     "world.MinecraftServerPollTaskAccessor",
     "world.MinecraftServerPrepareLevelsMixin",
     "world.MinecraftServerSaveMixin",
+    "world.PendingStoreAccessor",
     "world.PersistentEntitySectionManagerSkipSaveMixin",
     "world.RaidsAccessor",
+    "world.RegionFileSkipSyncMixin",
     "world.SavedDataStorageSkipSaveMixin",
     "world.ServerChunkCacheAccessor",
     "world.ServerChunkCacheSkipSaveMixin",
+    "world.ServerConfigurationPacketListenerImplReleaseSpawnMixin",
+    "world.ServerLevelPoolExecutorMixin",
+    "world.StatsCounterAccessor",
     "world.StructureTemplatePaletteMixin",
     "world.TrackedEntityAccessor",
-    "world.WitherBossAccessor"
+    "world.WitherBossAccessor",
+    "world.WorldgenHopPoolExecutorMixin"
   ],
   "injectors": {
     "defaultRequire": 1

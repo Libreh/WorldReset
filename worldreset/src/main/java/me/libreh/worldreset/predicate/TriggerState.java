@@ -4,12 +4,12 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
-// Per-cycle accumulator for one Trigger. Each note* returns true when the event advanced this
-// trigger (which gates re-evaluation); a trigger ignores the event types it does not care about.
 public interface TriggerState {
-    default boolean notePortal(ServerPlayer player, Identifier block, ResourceKey<Level> originDimension) {
+    default boolean notePortal(ServerPlayer player, Identifier block, ResourceKey<Level> from, @Nullable ResourceKey<Level> to) {
         return false;
     }
 
@@ -18,6 +18,10 @@ public interface TriggerState {
     }
 
     default boolean noteAdvancement(ServerPlayer player, Identifier advancementId) {
+        return false;
+    }
+
+    default boolean noteInventory(ServerPlayer player, Inventory inventory) {
         return false;
     }
 

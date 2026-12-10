@@ -14,6 +14,7 @@ public final class Predicates {
         PredicateRegistry.register(PortalEnterPredicate.ID, PortalEnterPredicate.CODEC);
         PredicateRegistry.register(EntityDeathPredicate.ID, EntityDeathPredicate.CODEC);
         PredicateRegistry.register(AdvancementPredicate.ID, AdvancementPredicate.CODEC);
+        PredicateRegistry.register(ItemCollectedPredicate.ID, ItemCollectedPredicate.CODEC);
         WorldReset.LOGGER.debug("Registered WorldReset predicates");
     }
 }

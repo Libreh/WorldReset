@@ -5,8 +5,6 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.TicketType;
 
-// The api registers its own ticket type so consumers can use WorldPreloader without the
-// worldreset mod installed. Loader dedupes jar-in-jar copies by mod id, so this runs once.
 public final class WorldResetApiInit implements ModInitializer {
     @Override
     public void onInitialize() {
@@ -14,6 +12,16 @@ public final class WorldResetApiInit implements ModInitializer {
             BuiltInRegistries.TICKET_TYPE,
             "worldreset:async_chunk",
             new TicketType(0L, TicketType.FLAG_LOADING)
+        );
+        WorldPreloader.POOL_HOLD_TICKET = Registry.register(
+            BuiltInRegistries.TICKET_TYPE,
+            "worldreset:pool_hold",
+            new TicketType(0L, TicketType.FLAG_LOADING)
+        );
+        WorldPreloader.SPAWN_HOLD_TICKET = Registry.register(
+            BuiltInRegistries.TICKET_TYPE,
+            "worldreset:spawn_hold",
+            new TicketType(WorldPreloader.SPAWN_HOLD_TICKS, TicketType.FLAG_LOADING)
         );
     }
 }

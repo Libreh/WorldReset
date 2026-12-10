@@ -21,8 +21,16 @@ public class PlayerManager {
         this.taskExecutor = taskExecutor;
     }
 
+    public static boolean needsRespawn(ServerPlayer player) {
+        return player.isRemoved() || player.isDeadOrDying();
+    }
+
     public void preparePlayerForReset(ServerPlayer player) {
-        if (!player.isAlive()) {
+        preparePlayerForReset(player, needsRespawn(player));
+    }
+
+    public void preparePlayerForReset(ServerPlayer player, boolean respawn) {
+        if (respawn) {
             respawnPlayer(player);
         }
         teleportToLobby(player);
@@ -65,14 +73,9 @@ public class PlayerManager {
         );
     }
 
-    // Dead players can't be teleported, so this forges the client's respawn-button packet to force
-    // a respawn server-side. Vanilla replaces the ServerPlayer instance during respawn, so the
-    // follow-up runs a tick later via the executor and re-reads connection.player to get the new one.
     public void respawnPlayer(ServerPlayer player) {
         var connection = player.connection;
-        connection.handleClientCommand(
-                new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN)
-        );
+        performRespawn(player);
         taskExecutor.execute(() -> preparePlayerForReset(connection.player));
     }
 
@@ -85,10 +88,17 @@ public class PlayerManager {
                 false
         );
         var connection = player.connection;
-        connection.handleClientCommand(
+        performRespawn(player);
+        return connection.player;
+    }
+
+    private static void performRespawn(ServerPlayer player) {
+        if (!player.wonGame && player.getHealth() > 0.0F) {
+            player.setHealth(0.0F);
+        }
+        player.connection.handleClientCommand(
                 new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN)
         );
-        return connection.player;
     }
 
 } 

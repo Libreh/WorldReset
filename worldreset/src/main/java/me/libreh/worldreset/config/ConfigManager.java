@@ -21,7 +21,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 
 public class ConfigManager {
-    public static final int VERSION = 9;
+    public static final int VERSION = 11;
     private static final Path CONFIG_DIR = FabricLoader.getInstance().getConfigDir();
     private static final Path CONFIG_PATH = CONFIG_DIR.resolve("worldreset.json");
     private static final Path OLD_CONFIG_PATH = CONFIG_DIR.resolve("worldless.json");
@@ -107,7 +107,7 @@ public class ConfigManager {
                 JsonObject pe = new JsonObject();
                 pe.addProperty("type", "worldreset:portal_enter");
                 pe.addProperty("block", "minecraft:end_portal");
-                pe.addProperty("origin_dimension", "minecraft:the_end");
+                pe.addProperty("from", "minecraft:the_end");
                 pe.addProperty("require_all_players", false);
                 triggers.add(pe);
             }
@@ -138,19 +138,33 @@ public class ConfigManager {
             JsonObject playerDeath = new JsonObject();
             playerDeath.addProperty("type", "worldreset:entity_death");
             playerDeath.addProperty("entity", "minecraft:player");
+            playerDeath.addProperty("per_player", true);
             playerDeath.add("filter", survivalFilterJson());
             resetTriggers.add(playerDeath);
             json.add("reset_triggers", resetTriggers);
         }
 
-        // MC 26.2 dropped the "type_specific" entity-predicate wrapper: the sub-predicates now sit
-        // under slash keys like "type_specific/player". Rewrite any legacy filters so the vanilla
-        // codec stops discarding them with an "unknown registry key" warning.
         if (configVersion < 9) {
             migrateEntitySubPredicates(json);
         }
 
+        if (configVersion < 10) {
+            renamePortalOrigin(json.getAsJsonArray("stop_triggers"));
+            renamePortalOrigin(json.getAsJsonArray("reset_triggers"));
+        }
+
         json.addProperty("config_version", VERSION);
+    }
+
+    private static void renamePortalOrigin(JsonArray triggers) {
+        if (triggers == null) return;
+        for (var element : triggers) {
+            if (!element.isJsonObject()) continue;
+            JsonObject obj = element.getAsJsonObject();
+            if (!obj.has("origin_dimension")) continue;
+            obj.add("from", obj.get("origin_dimension"));
+            obj.remove("origin_dimension");
+        }
     }
 
     private static void addWitherTriggers(JsonArray triggers) {
@@ -212,7 +226,6 @@ public class ConfigManager {
 
     private static String legacySubPredicateName(String type) {
         String name = type.contains(":") ? type.substring(type.indexOf(':') + 1) : type;
-        // The 1.21.x "slime" sub-predicate is "cube_mob" in the slash-namespaced registry.
         return name.equals("slime") ? "cube_mob" : name;
     }
 

@@ -4,6 +4,7 @@ import me.libreh.worldreset.api.LobbyWorld;
 import me.libreh.worldreset.command.ResetCommand;
 import me.libreh.worldreset.command.WorldResetCommand;
 import me.libreh.worldreset.config.ConfigManager;
+import me.libreh.worldreset.placeholder.WorldResetPlaceholders;
 import me.libreh.worldreset.predicate.Predicates;
 import me.libreh.worldreset.world.WorldManager;
 import me.libreh.worldreset.world.WorldResetHolder;
@@ -43,6 +44,7 @@ public final class WorldReset implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		Predicates.register();
+		WorldResetPlaceholders.register();
 
 		ConfigManager.load();
 
