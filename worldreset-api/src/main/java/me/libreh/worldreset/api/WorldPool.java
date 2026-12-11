@@ -21,11 +21,15 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ForkJoinWorkerThread;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 public class WorldPool {
     private static final Logger LOGGER = LoggerFactory.getLogger(WorldPool.class);
-    private static final int STALL_TICKS = 20 * 90;
+    // Wall time, not ticks: a test server ticks far faster than 20 TPS and a lagging one far slower
+    private static final long STALL_NANOS = TimeUnit.SECONDS.toNanos(90);
+    // Caps each check's step so time spent paused (an empty server stops ticking) doesn't count as a stall
+    private static final long MAX_STALL_STEP_NANOS = TimeUnit.SECONDS.toNanos(1);
     private static final int STALL_DUMP_FRAMES = 12;
     private static final BlockPos FALLBACK_PRELOAD_CENTER = new BlockPos(0, 64, 0);
 
@@ -39,7 +43,8 @@ public class WorldPool {
     private final ConcurrentLinkedQueue<PooledWorlds> readyPool = new ConcurrentLinkedQueue<>();
     private final Map<ResourceKey<Level>, List<ChunkPos>> heldChunks = new HashMap<>();
     private PoolState state = PoolState.IDLE;
-    private long lastProgressTick = -1;
+    private long stalledNanos;
+    private long lastStallCheckNanos;
     private long lastProgressMark = -1;
     private boolean demanded;
 
@@ -75,7 +80,8 @@ public class WorldPool {
 
     private void setState(PoolState newState) {
         this.state = newState;
-        this.lastProgressTick = server.getTickCount();
+        this.stalledNanos = 0;
+        this.lastStallCheckNanos = System.nanoTime();
         this.lastProgressMark = progressMark();
     }
 
@@ -92,18 +98,22 @@ public class WorldPool {
     }
 
     private boolean isStalled() {
+        long now = System.nanoTime();
+        long step = Math.min(now - lastStallCheckNanos, MAX_STALL_STEP_NANOS);
+        lastStallCheckNanos = now;
         long mark = progressMark();
         if (mark != lastProgressMark) {
             lastProgressMark = mark;
-            lastProgressTick = server.getTickCount();
+            stalledNanos = 0;
             return false;
         }
-        return lastProgressTick >= 0 && server.getTickCount() - lastProgressTick > STALL_TICKS;
+        stalledNanos += step;
+        return stalledNanos > STALL_NANOS;
     }
 
     private void logStall() {
-        LOGGER.error("WorldPool: no progress in {} for over {} ticks (preload {}/{} chunks, {} chunk tasks, throttled={}), forcing recovery",
-            state, STALL_TICKS, preloader.getLoadedChunkCount(), preloader.getTotalChunkCount(),
+        LOGGER.error("WorldPool: no progress in {} for over {} s (preload {}/{} chunks, {} chunk tasks, throttled={}), forcing recovery",
+            state, TimeUnit.NANOSECONDS.toSeconds(STALL_NANOS), preloader.getLoadedChunkCount(), preloader.getTotalChunkCount(),
             poolExecutor.completedTasks(), poolExecutor.isThrottled());
         Thread.getAllStackTraces().forEach((thread, stack) -> {
             boolean worker = thread instanceof ForkJoinWorkerThread || thread.getName().startsWith("IO-Worker");
