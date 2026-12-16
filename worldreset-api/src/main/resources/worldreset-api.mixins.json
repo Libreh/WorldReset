@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_25",
   "mixins": [
     "world.ChunkMapAccessor",
+    "world.DynamicGameEventListenerChunkMixin",
     "world.EnderDragonFightAccessor",
     "world.IOWorkerSkipPendingWritesMixin",
     "world.MinecraftServerAccessor",
