@@ -1,13 +1,12 @@
 package me.libreh.worldreset.command;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
+import net.minecraft.commands.arguments.BooleanArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
@@ -27,11 +26,12 @@ import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.commands.arguments.ResourceArgument;
 import net.minecraft.commands.arguments.ResourceOrTagArgument;
-import net.minecraft.commands.arguments.ResourceOrTagKeyArgument;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -46,8 +46,10 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 public final class WorldResetCommand {
-    private static final DynamicCommandExceptionType INVALID_STRUCTURE = new DynamicCommandExceptionType(
-            o -> Component.literal("Invalid structure: " + o));
+    private static final SuggestionProvider<CommandSourceStack> SUGGEST_RANDOM = SuggestionProviders.serverOnly(
+            (server, ctx, builder) -> builder.suggest("random").buildFuture());
+    private static final SuggestionProvider<CommandSourceStack> SUGGEST_DIMENSIONS = SuggestionProviders.serverOnly(
+            (server, ctx, builder) -> SuggestionContext.suggestResource(server.levelKeys().stream().map(ResourceKey::identifier), builder));
     private static final SimpleCommandExceptionType INDEX_OUT_OF_RANGE = new SimpleCommandExceptionType(
             Component.literal("Trigger index out of range"));
 
@@ -62,60 +64,60 @@ public final class WorldResetCommand {
     }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext buildContext) {
-        dispatcher.register(build("worldreset", buildContext));
-        dispatcher.register(build("wr", buildContext));
+        dispatcher.register(build("worldreset"));
+        dispatcher.register(build("wr"));
     }
 
-    private static LiteralArgumentBuilder<CommandSourceStack> build(String name, CommandBuildContext buildContext) {
+    private static LiteralArgumentBuilder<CommandSourceStack> build(String name) {
         return Commands.literal(name)
                 .then(Commands.literal("reset")
-                        .requires(src -> WorldReset.hasPermission(src, "reset"))
+                        .requires(WorldReset.permission("reset"))
                         .executes(ctx -> resetWorlds(ctx.getSource(), ""))
-                        .then(Commands.argument("seed", StringArgumentType.word())
-                                .suggests((ctx, builder) -> builder.suggest("random").buildFuture())
-                                .executes(ctx -> resetWorlds(ctx.getSource(), StringArgumentType.getString(ctx, "seed")))))
+                        .then(Commands.argument("seed", StringArgument.word())
+                                .suggests(SUGGEST_RANDOM)
+                                .executes(ctx -> resetWorlds(ctx.getSource(), StringArgument.getString(ctx, "seed")))))
                 .then(Commands.literal("start")
-                        .requires(src -> WorldReset.hasPermission(src, "start"))
+                        .requires(WorldReset.permission("start"))
                         .executes(ctx -> startRun(ctx.getSource())))
                 .then(Commands.literal("lives")
-                        .requires(src -> WorldReset.hasPermission(src, "lives"))
-                        .then(Commands.argument("count", IntegerArgumentType.integer(0))
+                        .requires(WorldReset.permission("lives"))
+                        .then(Commands.argument("count", IntegerArgument.integer(0))
                                 .executes(WorldResetCommand::setLives)))
                 .then(Commands.literal("reload")
-                        .requires(src -> WorldReset.hasPermission(src, "reload"))
+                        .requires(WorldReset.permission("reload"))
                         .executes(ctx -> reloadConfig(ctx.getSource())))
                 .then(Commands.literal("timer")
-                        .requires(src -> WorldReset.hasPermission(src, "timer"))
-                        .then(Commands.argument("duration", StringArgumentType.string())
+                        .requires(WorldReset.permission("timer"))
+                        .then(Commands.argument("duration", StringArgument.string())
                                 .executes(WorldResetCommand::setTimer)))
                 .then(Commands.literal("stop")
-                        .requires(src -> WorldReset.hasPermission(src, "stop"))
+                        .requires(WorldReset.permission("stop"))
                         .executes(ctx -> stopTimer(ctx.getSource())))
                 .then(Commands.literal("seed")
-                        .requires(src -> WorldReset.hasPermission(src, "seed"))
-                        .then(Commands.argument("seed", StringArgumentType.word())
-                                .suggests((ctx, builder) -> builder.suggest("random").buildFuture())
+                        .requires(WorldReset.permission("seed"))
+                        .then(Commands.argument("seed", StringArgument.word())
+                                .suggests(SUGGEST_RANDOM)
                                 .executes(WorldResetCommand::setSeed)))
                 .then(Commands.literal("spawn")
-                        .requires(src -> WorldReset.hasPermission(src, "spawn"))
+                        .requires(WorldReset.permission("spawn"))
                         .then(Commands.literal("none")
                                 .executes(ctx -> setSpawnType(ctx.getSource(), SpawnType.NONE, "")))
                         .then(Commands.literal("structure")
-                                .then(Commands.argument("id", ResourceOrTagKeyArgument.resourceOrTagKey(Registries.STRUCTURE))
+                                .then(Commands.argument("id", ResourceOrTagArgument.resourceOrTag(Registries.STRUCTURE))
                                         .executes(ctx -> setSpawnType(ctx.getSource(), SpawnType.STRUCTURE,
-                                                ResourceOrTagKeyArgument.getResourceOrTagKey(ctx, "id", Registries.STRUCTURE, INVALID_STRUCTURE).asPrintable()))))
+                                                ResourceOrTagArgument.getResourceOrTag(ctx, "id", Registries.STRUCTURE).asPrintable()))))
                         .then(Commands.literal("biome")
-                                .then(Commands.argument("id", ResourceOrTagArgument.resourceOrTag(buildContext, Registries.BIOME))
+                                .then(Commands.argument("id", ResourceOrTagArgument.resourceOrTag(Registries.BIOME))
                                         .executes(ctx -> setSpawnType(ctx.getSource(), SpawnType.BIOME,
                                                 ResourceOrTagArgument.getResourceOrTag(ctx, "id", Registries.BIOME).asPrintable()))))
                         .then(Commands.literal("offset")
-                                .then(Commands.argument("blocks", IntegerArgumentType.integer(0))
+                                .then(Commands.argument("blocks", IntegerArgument.integer(0))
                                         .executes(WorldResetCommand::setSpawnOffset)))
                         .then(Commands.literal("require_surface")
-                                .then(Commands.argument("value", BoolArgumentType.bool())
+                                .then(Commands.argument("value", BooleanArgument.bool())
                                         .executes(WorldResetCommand::setRequireSurface))))
                 .then(Commands.literal("triggers")
-                        .requires(src -> WorldReset.hasPermission(src, "triggers"))
+                        .requires(WorldReset.permission("triggers"))
                         .then(Commands.literal("list")
                                 .executes(ctx -> listTriggers(ctx, TriggerList.BOTH))
                                 .then(Commands.literal("stop").executes(ctx -> listTriggers(ctx, TriggerList.STOP)))
@@ -126,73 +128,73 @@ public final class WorldResetCommand {
                                 .then(Commands.literal("reset").executes(ctx -> clearTriggers(ctx, TriggerList.RESET))))
                         .then(Commands.literal("remove")
                                 .then(Commands.literal("stop")
-                                        .then(Commands.argument("index", IntegerArgumentType.integer(0))
-                                                .suggests((c, b) -> suggestIndices(c, b, TriggerList.STOP))
+                                        .then(Commands.argument("index", IntegerArgument.integer(0))
+                                                .suggests(suggestIndices(TriggerList.STOP))
                                                 .executes(ctx -> removeTrigger(ctx, TriggerList.STOP))))
                                 .then(Commands.literal("reset")
-                                        .then(Commands.argument("index", IntegerArgumentType.integer(0))
-                                                .suggests((c, b) -> suggestIndices(c, b, TriggerList.RESET))
+                                        .then(Commands.argument("index", IntegerArgument.integer(0))
+                                                .suggests(suggestIndices(TriggerList.RESET))
                                                 .executes(ctx -> removeTrigger(ctx, TriggerList.RESET)))))
                         .then(Commands.literal("add")
-                                .then(buildAddBranch(TriggerList.STOP, buildContext))
-                                .then(buildAddBranch(TriggerList.RESET, buildContext))));
+                                .then(buildAddBranch(TriggerList.STOP))
+                                .then(buildAddBranch(TriggerList.RESET))));
     }
 
-    private static LiteralArgumentBuilder<CommandSourceStack> buildAddBranch(TriggerList listType, CommandBuildContext buildContext) {
+    private static LiteralArgumentBuilder<CommandSourceStack> buildAddBranch(TriggerList listType) {
         return Commands.literal(listType.label())
                 .then(Commands.literal("portal")
-                        .then(Commands.argument("block", ResourceArgument.resource(buildContext, Registries.BLOCK))
+                        .then(Commands.argument("block", ResourceArgument.resource(Registries.BLOCK))
                                 .executes(ctx -> addPortalTrigger(ctx, listType, Optional.empty(), Optional.empty(), false))
-                                .then(Commands.argument("require_all_players", BoolArgumentType.bool())
+                                .then(Commands.argument("require_all_players", BooleanArgument.bool())
                                         .executes(ctx -> addPortalTrigger(ctx, listType, Optional.empty(), Optional.empty(),
-                                                BoolArgumentType.getBool(ctx, "require_all_players"))))
+                                                BooleanArgument.getBool(ctx, "require_all_players"))))
                                 .then(Commands.argument("from", IdentifierArgument.id())
-                                        .suggests(WorldResetCommand::suggestDimensions)
+                                        .suggests(SUGGEST_DIMENSIONS)
                                         .executes(ctx -> addPortalTrigger(ctx, listType,
                                                 Optional.of(IdentifierArgument.getId(ctx, "from")), Optional.empty(), false))
-                                        .then(Commands.argument("require_all_players", BoolArgumentType.bool())
+                                        .then(Commands.argument("require_all_players", BooleanArgument.bool())
                                                 .executes(ctx -> addPortalTrigger(ctx, listType,
                                                         Optional.of(IdentifierArgument.getId(ctx, "from")), Optional.empty(),
-                                                        BoolArgumentType.getBool(ctx, "require_all_players"))))
+                                                        BooleanArgument.getBool(ctx, "require_all_players"))))
                                         .then(Commands.argument("to", IdentifierArgument.id())
-                                                .suggests(WorldResetCommand::suggestDimensions)
+                                                .suggests(SUGGEST_DIMENSIONS)
                                                 .executes(ctx -> addPortalTrigger(ctx, listType,
                                                         Optional.of(IdentifierArgument.getId(ctx, "from")),
                                                         Optional.of(IdentifierArgument.getId(ctx, "to")), false))
-                                                .then(Commands.argument("require_all_players", BoolArgumentType.bool())
+                                                .then(Commands.argument("require_all_players", BooleanArgument.bool())
                                                         .executes(ctx -> addPortalTrigger(ctx, listType,
                                                                 Optional.of(IdentifierArgument.getId(ctx, "from")),
                                                                 Optional.of(IdentifierArgument.getId(ctx, "to")),
-                                                                BoolArgumentType.getBool(ctx, "require_all_players"))))))))
+                                                                BooleanArgument.getBool(ctx, "require_all_players"))))))))
                 .then(Commands.literal("death")
-                        .then(Commands.argument("entity", ResourceArgument.resource(buildContext, Registries.ENTITY_TYPE))
+                        .then(Commands.argument("entity", ResourceArgument.resource(Registries.ENTITY_TYPE))
                                 .executes(ctx -> addDeathTrigger(ctx, listType, 1, false))
-                                .then(Commands.argument("count", IntegerArgumentType.integer(1))
+                                .then(Commands.argument("count", IntegerArgument.integer(1))
                                         .executes(ctx -> addDeathTrigger(ctx, listType,
-                                                IntegerArgumentType.getInteger(ctx, "count"), false))
-                                        .then(Commands.argument("per_player", BoolArgumentType.bool())
+                                                IntegerArgument.getInteger(ctx, "count"), false))
+                                        .then(Commands.argument("per_player", BooleanArgument.bool())
                                                 .executes(ctx -> addDeathTrigger(ctx, listType,
-                                                        IntegerArgumentType.getInteger(ctx, "count"),
-                                                        BoolArgumentType.getBool(ctx, "per_player")))))))
+                                                        IntegerArgument.getInteger(ctx, "count"),
+                                                        BooleanArgument.getBool(ctx, "per_player")))))))
                 .then(Commands.literal("item")
-                        .then(Commands.argument("item", ResourceArgument.resource(buildContext, Registries.ITEM))
+                        .then(Commands.argument("item", ResourceArgument.resource(Registries.ITEM))
                                 .executes(ctx -> addItemTrigger(ctx, listType, 1, false))
-                                .then(Commands.argument("count", IntegerArgumentType.integer(1))
+                                .then(Commands.argument("count", IntegerArgument.integer(1))
                                         .executes(ctx -> addItemTrigger(ctx, listType,
-                                                IntegerArgumentType.getInteger(ctx, "count"), false))
-                                        .then(Commands.argument("require_all_players", BoolArgumentType.bool())
+                                                IntegerArgument.getInteger(ctx, "count"), false))
+                                        .then(Commands.argument("require_all_players", BooleanArgument.bool())
                                                 .executes(ctx -> addItemTrigger(ctx, listType,
-                                                        IntegerArgumentType.getInteger(ctx, "count"),
-                                                        BoolArgumentType.getBool(ctx, "require_all_players")))))))
+                                                        IntegerArgument.getInteger(ctx, "count"),
+                                                        BooleanArgument.getBool(ctx, "require_all_players")))))))
                 .then(Commands.literal("advancement")
                         .then(Commands.argument("advancement", IdentifierArgument.id())
-                                .suggests((ctx, builder) -> SharedSuggestionProvider.suggestResource(
-                                        ctx.getSource().getServer().getAdvancements().getAllAdvancements()
-                                                .stream().map(AdvancementHolder::id), builder))
+                                .suggests(SuggestionProviders.serverOnly((server, ctx, builder) -> SuggestionContext.suggestResource(
+                                        server.getAdvancements().getAllAdvancements()
+                                                .stream().map(AdvancementHolder::id), builder)))
                                 .executes(ctx -> addAdvancementTrigger(ctx, listType, false))
-                                .then(Commands.argument("require_all_players", BoolArgumentType.bool())
+                                .then(Commands.argument("require_all_players", BooleanArgument.bool())
                                         .executes(ctx -> addAdvancementTrigger(ctx, listType,
-                                                BoolArgumentType.getBool(ctx, "require_all_players"))))));
+                                                BooleanArgument.getBool(ctx, "require_all_players"))))));
     }
 
     static int resetWorlds(CommandSourceStack source, String seed) {
@@ -210,7 +212,7 @@ public final class WorldResetCommand {
     }
 
     private static int setLives(CommandContext<CommandSourceStack> ctx) {
-        int lives = IntegerArgumentType.getInteger(ctx, "count");
+        int lives = IntegerArgument.getInteger(ctx, "count");
         ConfigManager.config().lives = lives;
         ConfigManager.save();
         MutableComponent message = Component.literal(lives > 0 ? "Lives set to " + lives : "Lives disabled");
@@ -240,7 +242,7 @@ public final class WorldResetCommand {
     }
 
     private static int setTimer(CommandContext<CommandSourceStack> ctx) {
-        String durationInput = StringArgumentType.getString(ctx, "duration");
+        String durationInput = StringArgument.getString(ctx, "duration");
         long seconds = TimeUtil.parseDuration(durationInput);
         MinecraftServer server = ctx.getSource().getServer();
         if (seconds == 0) {
@@ -257,7 +259,7 @@ public final class WorldResetCommand {
     }
 
     private static int setSeed(CommandContext<CommandSourceStack> ctx) {
-        String seed = StringArgumentType.getString(ctx, "seed");
+        String seed = StringArgument.getString(ctx, "seed");
         ConfigManager.config().seed = seed;
         ConfigManager.save();
         ctx.getSource().sendSuccess(() -> withPendingNote(ctx.getSource().getServer(), Component.literal("Seed set to " + seed + ".")), false);
@@ -279,7 +281,7 @@ public final class WorldResetCommand {
     }
 
     private static int setSpawnOffset(CommandContext<CommandSourceStack> ctx) {
-        int blocks = IntegerArgumentType.getInteger(ctx, "blocks");
+        int blocks = IntegerArgument.getInteger(ctx, "blocks");
         ConfigManager.config().spawnNear.offset = blocks;
         ConfigManager.save();
         ctx.getSource().sendSuccess(() -> withPendingNote(ctx.getSource().getServer(), Component.literal("Spawn offset set to " + blocks + " blocks")), false);
@@ -287,7 +289,7 @@ public final class WorldResetCommand {
     }
 
     private static int setRequireSurface(CommandContext<CommandSourceStack> ctx) {
-        boolean value = BoolArgumentType.getBool(ctx, "value");
+        boolean value = BooleanArgument.getBool(ctx, "value");
         ConfigManager.config().spawnNear.requireSurface = value;
         ConfigManager.save();
         ctx.getSource().sendSuccess(() -> withPendingNote(ctx.getSource().getServer(), Component.literal("Require surface set to " + value)), false);
@@ -339,18 +341,13 @@ public final class WorldResetCommand {
     }
 
     private static int removeTrigger(CommandContext<CommandSourceStack> ctx, TriggerList listType) throws CommandSyntaxException {
-        int index = IntegerArgumentType.getInteger(ctx, "index");
+        int index = IntegerArgument.getInteger(ctx, "index");
         var triggers = getTriggers(listType);
         if (index >= triggers.size()) throw INDEX_OUT_OF_RANGE.create();
         MinecraftPredicate removed = triggers.remove(index);
         ConfigManager.save();
         ctx.getSource().sendSuccess(() -> Component.literal("Removed " + listType.label() + " trigger: " + describe(removed)), false);
         return 1;
-    }
-
-    private static CompletableFuture<Suggestions> suggestDimensions(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
-        return SharedSuggestionProvider.suggestResource(
-                ctx.getSource().getServer().levelKeys().stream().map(ResourceKey::identifier), builder);
     }
 
     private static int addPortalTrigger(CommandContext<CommandSourceStack> ctx, TriggerList listType, Optional<Identifier> from, Optional<Identifier> to, boolean requireAll) throws CommandSyntaxException {
@@ -392,12 +389,14 @@ public final class WorldResetCommand {
         return 1;
     }
 
-    private static CompletableFuture<Suggestions> suggestIndices(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder, TriggerList listType) {
-        var triggers = getTriggers(listType);
-        for (int i = 0; i < triggers.size(); i++) {
-            builder.suggest(i, Component.literal(describe(triggers.get(i))));
-        }
-        return builder.buildFuture();
+    private static SuggestionProvider<CommandSourceStack> suggestIndices(TriggerList listType) {
+        return SuggestionProviders.serverOnly((server, ctx, builder) -> {
+            var triggers = getTriggers(listType);
+            for (int i = 0; i < triggers.size(); i++) {
+                builder.suggest(i, Component.literal(describe(triggers.get(i))));
+            }
+            return builder.buildFuture();
+        });
     }
 
     private static String describe(MinecraftPredicate c) {

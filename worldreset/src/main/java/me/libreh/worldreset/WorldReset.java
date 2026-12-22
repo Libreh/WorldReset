@@ -8,7 +8,7 @@ import me.libreh.worldreset.placeholder.WorldResetPlaceholders;
 import me.libreh.worldreset.predicate.Predicates;
 import me.libreh.worldreset.world.WorldManager;
 import me.libreh.worldreset.world.WorldResetHolder;
-import me.lucko.fabric.api.permissions.v0.Permissions;
+import net.fabricmc.fabric.api.permission.v1.PermissionPredicates;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -29,6 +29,7 @@ import org.slf4j.LoggerFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Predicate;
 
 public final class WorldReset implements ModInitializer {
 	public static final String MOD_ID = "worldreset";
@@ -69,8 +70,8 @@ public final class WorldReset implements ModInitializer {
 		});
 	}
 
-    public static boolean hasPermission(CommandSourceStack source, String permission) {
-        return Permissions.check(source, WorldReset.MOD_ID + "." + permission, PermissionLevel.GAMEMASTERS);
+    public static Predicate<CommandSourceStack> permission(String permission) {
+        return PermissionPredicates.require(Identifier.fromNamespaceAndPath(MOD_ID, permission), PermissionLevel.GAMEMASTERS);
     }
 
     private void installDatapack(LobbyWorld lobbyWorld) {

@@ -6,6 +6,7 @@ import me.libreh.worldreset.config.DeathHandling;
 import me.libreh.worldreset.placeholder.WorldResetPlaceholders;
 import me.libreh.worldreset.util.ClientLoadTracker;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
@@ -174,7 +175,9 @@ public class RunManager {
     }
 
     private void showEndScreen(Config.RunEndScreen screen, Result result) {
-        SoundEvent sound = result == Result.GAME_OVER ? SoundEvents.WITHER_DEATH : SoundEvents.UI_TOAST_CHALLENGE_COMPLETE;
+        Holder<SoundEvent> sound = result == Result.GAME_OVER
+                ? BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.WITHER_DEATH)
+                : SoundEvents.UI_TOAST_CHALLENGE_COMPLETE;
         for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
             if (screen.spectator && activeWorlds.isManaged(player.level())) {
                 player.setGameMode(GameType.SPECTATOR);
@@ -182,7 +185,7 @@ public class RunManager {
             player.connection.send(new ClientboundSetTitlesAnimationPacket(10, 70, 20));
             player.connection.send(new ClientboundSetTitleTextPacket(WorldResetPlaceholders.format(screen.title, player)));
             player.connection.send(new ClientboundSetSubtitleTextPacket(WorldResetPlaceholders.format(screen.subtitle, player)));
-            player.connection.send(new ClientboundSoundPacket(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound), SoundSource.MASTER,
+            player.connection.send(new ClientboundSoundPacket(sound, SoundSource.MASTER,
                 player.getX(), player.getY(), player.getZ(), 0.5f, 1.0f, player.level().getRandom().nextLong()));
         }
     }

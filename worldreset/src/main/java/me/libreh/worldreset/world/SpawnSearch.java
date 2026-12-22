@@ -127,7 +127,7 @@ public final class SpawnSearch {
             BlockPos pos = result.getFirst();
             var chunk = overworld.getChunk(pos.getX() >> 4, pos.getZ() >> 4);
             StructureStart start = chunk.getAllStarts().get(result.getSecond().value());
-            if (start != null && start.isValid()) {
+            if (start != null && !start.getPieces().isEmpty()) {
                 return new BlockPos(pos.getX(), start.getBoundingBox().maxY(), pos.getZ());
             }
             return pos;

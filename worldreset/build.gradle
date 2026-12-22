@@ -19,13 +19,10 @@ dependencies {
 
     compileOnly "io.github.llamalad7:mixinextras-common:0.5.4"
 
-    compileOnly "me.lucko:fabric-permissions-api:${project.permissions_api_version}"
-    localRuntime "me.lucko:fabric-permissions-api:${project.permissions_api_version}"
-    include "me.lucko:fabric-permissions-api:${project.permissions_api_version}"
 
-    compileOnly "eu.pb4:predicate-api:0.10.0+26.3"
-    localRuntime "eu.pb4:predicate-api:0.10.0+26.3"
-    include "eu.pb4:predicate-api:0.10.0+26.3"
+    compileOnly "eu.pb4:predicate-api:0.11.0+26.4"
+    localRuntime "eu.pb4:predicate-api:0.11.0+26.4"
+    include "eu.pb4:predicate-api:0.11.0+26.4"
 
     compileOnly "eu.pb4:placeholder-api:${project.placeholder_api_version}"
     localRuntime "eu.pb4:placeholder-api:${project.placeholder_api_version}"
@@ -65,7 +62,6 @@ if (System.getenv("MODRINTH")) {
         dependencies {
             required.project "fabric-api"
             required.project "fabric-language-kotlin"
-            embedded.project "fabric-permissions-api"
             embedded.project "placeholder-api"
         }
     }
