@@ -187,7 +187,8 @@ public class WorldManager implements WorldPoolHost {
         if (hadPendingChanges) {
             commitPendingChanges();
         }
-        boolean poolBusy = !hadPendingChanges && worldPool != null && !worldPool.isReady();
+        boolean seedOverride = ResetManager.isSeedOverride(ConfigManager.config(), seed);
+        boolean poolBusy = !hadPendingChanges && !seedOverride && worldPool != null && !worldPool.isReady();
         if (poolBusy) {
             boolean inheritedFromCountdown = fromCountdown || (pendingReset != null && pendingReset.fromCountdown());
             pendingReset = new PendingReset(seed, inheritedFromCountdown);
@@ -195,6 +196,7 @@ public class WorldManager implements WorldPoolHost {
                 worldPool.getState(), worldPool.getReadyCount());
             return false;
         }
+        boolean resumeCountdown = !fromCountdown && pendingReset != null && pendingReset.fromCountdown();
         pendingReset = null;
         resetting = true;
         try {
@@ -205,6 +207,7 @@ public class WorldManager implements WorldPoolHost {
             resetting = false;
             triggersDirty = false;
         }
+        if (resumeCountdown) countdownManager.continueCountdown();
         return true;
     }
 

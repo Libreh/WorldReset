@@ -55,16 +55,10 @@ public class ResetManager {
     }
 
     public void resetWorlds(Config cfg, String seed) {
-        String seedString = seed.isEmpty() ? cfg.seed : seed;
-        long seedLong = SeedUtil.parseSeed(seedString);
-        boolean explicitOverride = !seed.isEmpty() && !seed.equals(cfg.seed);
+        long seedLong = SeedUtil.parseSeed(seed.isEmpty() ? cfg.seed : seed);
 
         WorldPool pool = worldPoolSupplier.get();
-        if (explicitOverride && pool != null) {
-            pool.discardAndKickOff(seedLong);
-        }
-
-        PooledWorlds pooled = (pool != null) ? pool.claim() : null;
+        PooledWorlds pooled = pool != null && pool.isReady() && !isSeedOverride(cfg, seed) ? pool.claim() : null;
         if (pooled != null) {
             try {
                 if (cfg.spoofDimension) {
@@ -78,6 +72,10 @@ public class ResetManager {
             }
         }
         resetInPlace(cfg, seedLong);
+    }
+
+    public static boolean isSeedOverride(Config cfg, String seed) {
+        return !seed.isEmpty() && !seed.equals(cfg.seed);
     }
 
     private void resetWithPoolDirect(Config cfg, WorldPool pool, PooledWorlds pooled) {
