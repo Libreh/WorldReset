@@ -12,9 +12,6 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(DynamicGameEventListener.class)
 public class DynamicGameEventListenerChunkMixin {
-    // A chunk demoted while still loading makes its entities trackable before its full load finishes. A worldgen allay
-    // then asks for its own chunk here and the server thread waits on itself forever (left over from MC-249712).
-    // Only a chunk that's already loaded gets the listener, as the lookup was meant to.
     @WrapOperation(
         method = "ifChunkExists",
         at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/LevelReader;getChunk(IILnet/minecraft/world/level/chunk/status/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;")

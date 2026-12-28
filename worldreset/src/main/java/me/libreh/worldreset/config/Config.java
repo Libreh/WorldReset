@@ -175,7 +175,6 @@ public class Config {
         @SerializedName("spectator")
         public boolean spectator;
 
-        // Gson only runs field defaults through a no-arg constructor, hence one subclass per screen.
         RunEndScreen(String title, boolean spectator) {
             this.title = title;
             this.spectator = spectator;

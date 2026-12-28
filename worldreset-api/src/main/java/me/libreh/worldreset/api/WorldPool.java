@@ -29,9 +29,7 @@ import java.util.stream.Collectors;
 
 public class WorldPool {
     private static final Logger LOGGER = LoggerFactory.getLogger(WorldPool.class);
-    // Wall time, not ticks: a test server ticks far faster than 20 TPS and a lagging one far slower
     private static final long STALL_NANOS = TimeUnit.SECONDS.toNanos(90);
-    // Caps each check's step so time spent paused (an empty server stops ticking) doesn't count as a stall
     private static final long MAX_STALL_STEP_NANOS = TimeUnit.SECONDS.toNanos(1);
     private static final int STALL_DUMP_FRAMES = 12;
     private static final BlockPos FALLBACK_PRELOAD_CENTER = new BlockPos(0, 64, 0);
@@ -309,7 +307,6 @@ public class WorldPool {
     public PooledWorlds claim() {
         PooledWorlds result = readyPool.poll();
         if (result == null) {
-            // Missing claims count as a request so on-demand hosts can keep polling claim() as is.
             request();
             return null;
         }
