@@ -130,7 +130,7 @@ public class ConfigManager {
                     obj.addProperty("type", "worldreset:" + type);
                 }
             }
-            addWitherTriggers(triggers);
+            if (configVersion < 7) addWitherTriggers(triggers);
         }
 
         if (!json.has("reset_triggers")) {
