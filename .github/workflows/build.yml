@@ -30,6 +30,15 @@ jobs:
       - name: make gradle wrapper executable
         if: ${{ runner.os != 'Windows' }}
         run: chmod +x ./gradlew
+      - name: publish arcade fork to maven local
+        shell: bash
+        run: |
+          version="$(grep -E '^arcade_version=' gradle.properties | cut -d= -f2- | tr -d '[:space:]')"
+          [[ "$version" == *-libreh.* ]] || exit 0
+          git clone --depth 1 --branch "$version" https://github.com/Libreh/arcade.git ../arcade
+          cd ../arcade
+          chmod +x gradlew
+          ./gradlew -Dorg.gradle.jvmargs=-Xmx4g "-Pmod_version=${version%+*}" :arcade-utils:publishToMavenLocal :arcade-event-registry:publishToMavenLocal :arcade-events-server:publishToMavenLocal :arcade-extensions:publishToMavenLocal :arcade-dimensions:publishToMavenLocal
       - name: build
         run: ./gradlew build
       - name: capture build artifacts
