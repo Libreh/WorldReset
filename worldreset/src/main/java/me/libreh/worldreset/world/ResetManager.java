@@ -215,6 +215,7 @@ public class ResetManager {
             processedPlayers.add(player.getUUID());
         }
         playerResetState.resetCycle(processedPlayers);
+        WorldResetEvents.AFTER_WORLD_RESET.invoker().onWorldReset(server);
     }
 
     public void tick() {
