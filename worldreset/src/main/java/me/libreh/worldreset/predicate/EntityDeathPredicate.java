@@ -67,6 +67,11 @@ public final class EntityDeathPredicate extends AbstractPredicate implements Tri
     }
 
     @Override
+    public String key() {
+        return "death " + entity.toShortString() + (count > 1 ? " " + count + " times" + (perPlayer ? " (per player)" : " (total)") : "");
+    }
+
+    @Override
     public String describe() {
         String desc = "death " + entity;
         if (count > 1) desc += " x" + count + (perPlayer ? " (per player)" : " (total)");

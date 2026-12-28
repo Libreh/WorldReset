@@ -25,7 +25,7 @@ Integrates with [Fabric Permissions API](https://github.com/lucko/fabric-permiss
 | /worldreset spawn require_surface <bool> | worldreset.spawn | Requires a surface block for spawning                                    |
 | /worldreset triggers list [stop\|reset] | worldreset.triggers | Lists triggers (default: both)                                           |
 | /worldreset triggers clear [stop\|reset] | worldreset.triggers | Clears triggers (default: both)                                          |
-| /worldreset triggers remove <stop\|reset> <index> | worldreset.triggers | Removes a trigger by index                                               |
+| /worldreset triggers remove <stop\|reset> <trigger> | worldreset.triggers | Removes a trigger (tab completes)                                               |
 | /worldreset triggers add <stop\|reset> portal <block> [from] [to] [require_all_players] | worldreset.triggers | Adds a portal enter trigger (from/to: dimensions, e.g. minecraft:overworld) |
 | /worldreset triggers add <stop\|reset> death <entity> [count] [per_player] | worldreset.triggers | Adds an entity death trigger (count: deaths needed, default 1)            |
 | /worldreset triggers add <stop\|reset> item <item> [count] [require_all_players] | worldreset.triggers | Adds an item collected trigger (count: items needed, default 1)          |

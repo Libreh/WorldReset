@@ -82,6 +82,11 @@ public final class ItemCollectedPredicate extends AbstractPredicate implements T
     }
 
     @Override
+    public String key() {
+        return "item " + (count > 1 ? count + " " : "") + item.toShortString() + (requireAllPlayers ? " (all players)" : "");
+    }
+
+    @Override
     public String describe() {
         String desc = "item " + item;
         if (count > 1) desc += " x" + count;

@@ -83,6 +83,14 @@ public final class PortalEnterPredicate extends AbstractPredicate implements Tri
     }
 
     @Override
+    public String key() {
+        return "portal " + block.map(Identifier::toShortString).orElse("any")
+            + from.map(id -> " from " + id.toShortString()).orElse("")
+            + to.map(id -> " to " + id.toShortString()).orElse("")
+            + (requireAllPlayers ? " (all players)" : "");
+    }
+
+    @Override
     public String describe() {
         String desc = "portal " + block.map(Identifier::toString).orElse("any");
         if (from.isPresent()) desc += " from " + from.get();

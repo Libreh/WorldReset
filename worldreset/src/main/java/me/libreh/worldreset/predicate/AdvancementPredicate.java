@@ -59,6 +59,11 @@ public final class AdvancementPredicate extends AbstractPredicate implements Tri
     }
 
     @Override
+    public String key() {
+        return "advancement " + advancement.toShortString() + (requireAllPlayers ? " (all players)" : "");
+    }
+
+    @Override
     public String describe() {
         return "advancement " + advancement + (requireAllPlayers ? " (all players)" : " (any player)");
     }

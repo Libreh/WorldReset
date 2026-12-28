@@ -7,7 +7,7 @@ import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import eu.pb4.predicate.api.MinecraftPredicate;
@@ -44,6 +44,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -57,8 +58,8 @@ public final class WorldResetCommand {
     private static final SuggestionProvider<CommandSourceStack> SUGGEST_BACKUPS = SuggestionProviders.serverOnly(
             (server, ctx, builder) -> SuggestionContext.suggest(SavedBackups.list(server).stream()
                     .filter(SavedBackups.Backup::restorable).map(SavedBackups.Backup::name), builder));
-    private static final SimpleCommandExceptionType INDEX_OUT_OF_RANGE = new SimpleCommandExceptionType(
-            Component.literal("Trigger index out of range"));
+    private static final DynamicCommandExceptionType UNKNOWN_TRIGGER = new DynamicCommandExceptionType(
+            trigger -> Component.literal("There's no trigger named " + trigger));
 
     private enum TriggerList {
         STOP,
@@ -143,12 +144,12 @@ public final class WorldResetCommand {
                                 .then(Commands.literal("reset").executes(ctx -> clearTriggers(ctx, TriggerList.RESET))))
                         .then(Commands.literal("remove")
                                 .then(Commands.literal("stop")
-                                        .then(Commands.argument("index", IntegerArgument.integer(0))
-                                                .suggests(suggestIndices(TriggerList.STOP))
+                                        .then(Commands.argument("trigger", StringArgument.greedyString())
+                                                .suggests(suggestTriggers(TriggerList.STOP))
                                                 .executes(ctx -> removeTrigger(ctx, TriggerList.STOP))))
                                 .then(Commands.literal("reset")
-                                        .then(Commands.argument("index", IntegerArgument.integer(0))
-                                                .suggests(suggestIndices(TriggerList.RESET))
+                                        .then(Commands.argument("trigger", StringArgument.greedyString())
+                                                .suggests(suggestTriggers(TriggerList.RESET))
                                                 .executes(ctx -> removeTrigger(ctx, TriggerList.RESET)))))
                         .then(Commands.literal("add")
                                 .then(buildAddBranch(TriggerList.STOP))
@@ -396,9 +397,8 @@ public final class WorldResetCommand {
             return 0;
         }
         ctx.getSource().sendSuccess(() -> Component.literal(listType.label() + " triggers:"), false);
-        for (int i = 0; i < triggers.size(); i++) {
-            final int index = i;
-            ctx.getSource().sendSuccess(() -> Component.literal("  [" + index + "] " + describe(triggers.get(index))), false);
+        for (MinecraftPredicate trigger : triggers) {
+            ctx.getSource().sendSuccess(() -> Component.literal("  " + describe(trigger)), false);
         }
         return triggers.size();
     }
@@ -417,9 +417,10 @@ public final class WorldResetCommand {
     }
 
     private static int removeTrigger(CommandContext<CommandSourceStack> ctx, TriggerList listType) throws CommandSyntaxException {
-        int index = IntegerArgument.getInteger(ctx, "index");
+        String key = StringArgument.getString(ctx, "trigger");
         var triggers = getTriggers(listType);
-        if (index >= triggers.size()) throw INDEX_OUT_OF_RANGE.create();
+        int index = triggerKeys(triggers).indexOf(key);
+        if (index < 0) throw UNKNOWN_TRIGGER.create(key);
         MinecraftPredicate removed = triggers.remove(index);
         ConfigManager.save();
         ctx.getSource().sendSuccess(() -> Component.literal("Removed " + listType.label() + " trigger: " + describe(removed)), false);
@@ -465,14 +466,28 @@ public final class WorldResetCommand {
         return 1;
     }
 
-    private static SuggestionProvider<CommandSourceStack> suggestIndices(TriggerList listType) {
+    private static SuggestionProvider<CommandSourceStack> suggestTriggers(TriggerList listType) {
         return SuggestionProviders.serverOnly((server, ctx, builder) -> {
             var triggers = getTriggers(listType);
-            for (int i = 0; i < triggers.size(); i++) {
-                builder.suggest(i, Component.literal(describe(triggers.get(i))));
+            List<String> keys = triggerKeys(triggers);
+            for (int i = 0; i < keys.size(); i++) {
+                if (keys.get(i).contains(builder.getRemainingLowerCase())) {
+                    builder.suggest(keys.get(i), Component.literal(describe(triggers.get(i))));
+                }
             }
             return builder.buildFuture();
         });
+    }
+
+    private static List<String> triggerKeys(List<MinecraftPredicate> triggers) {
+        List<String> keys = new ArrayList<>();
+        for (MinecraftPredicate trigger : triggers) {
+            String base = trigger instanceof Trigger known ? known.key() : trigger.identifier().toString();
+            String key = base;
+            for (int copy = 2; keys.contains(key); copy++) key = base + " #" + copy;
+            keys.add(key);
+        }
+        return keys;
     }
 
     private static String describe(MinecraftPredicate c) {
