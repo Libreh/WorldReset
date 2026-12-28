@@ -3,6 +3,7 @@ package me.libreh.worldreset.mixin.world;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import me.libreh.worldreset.api.VanillaDims;
+import me.libreh.worldreset.api.WorldPool;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.ProgressListener;
@@ -21,6 +22,6 @@ public abstract class MinecraftServerSaveMixin {
         if (VanillaDims.is(level) && level.dimension() != Level.OVERWORLD && level.players().isEmpty()) {
             return;
         }
-        original.call(level, listener, flush, noSave);
+        original.call(level, listener, flush, noSave || WorldPool.isUnclaimed(level));
     }
 }

@@ -16,6 +16,9 @@ import org.slf4j.LoggerFactory;
 
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.WeakHashMap;
+import java.util.Set;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -32,6 +35,8 @@ public class WorldPool {
     private static final long MAX_STALL_STEP_NANOS = TimeUnit.SECONDS.toNanos(1);
     private static final int STALL_DUMP_FRAMES = 12;
     private static final BlockPos FALLBACK_PRELOAD_CENTER = new BlockPos(0, 64, 0);
+
+    private static final Set<ServerLevel> UNCLAIMED = Collections.newSetFromMap(new WeakHashMap<>());
 
     private final MinecraftServer server;
     private final WorldPoolHost host;
@@ -87,6 +92,10 @@ public class WorldPool {
 
     private long progressMark() {
         return poolExecutor.completedTasks() + preloader.getLoadedChunkCount();
+    }
+
+    public static boolean isUnclaimed(ServerLevel level) {
+        return UNCLAIMED.contains(level);
     }
 
     public boolean isOnDemand() {
@@ -176,6 +185,9 @@ public class WorldPool {
             worldCreationFuture = CompletableFuture.supplyAsync(() -> {
                 long t0 = System.currentTimeMillis();
                 VanillaLikeLevels levels = buildPoolWorlds(seed);
+                UNCLAIMED.add(levels.getOrThrow(VanillaDimension.Overworld));
+                UNCLAIMED.add(levels.getOrThrow(VanillaDimension.Nether));
+                UNCLAIMED.add(levels.getOrThrow(VanillaDimension.End));
                 LOGGER.info("WorldPool: worlds created in {} ms", System.currentTimeMillis() - t0);
                 return levels;
             }, taskExecutor);
@@ -297,6 +309,9 @@ public class WorldPool {
             request();
             return null;
         }
+        UNCLAIMED.remove(result.overworld());
+        UNCLAIMED.remove(result.nether());
+        UNCLAIMED.remove(result.end());
         handOverHeldChunks(result.overworld());
         poolExecutor.release(result.overworld().dimension());
         poolExecutor.release(result.nether().dimension());
