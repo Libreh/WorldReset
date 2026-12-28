@@ -4,7 +4,6 @@ import me.libreh.worldreset.WorldReset;
 import me.libreh.worldreset.api.*;
 import me.libreh.worldreset.config.Config;
 import me.libreh.worldreset.config.SpawnType;
-import me.libreh.worldreset.util.ClientLoadTracker;
 import me.libreh.worldreset.util.SeedUtil;
 import me.libreh.worldreset.util.TimeUtil;
 import net.casual.arcade.dimensions.level.CustomLevel;
@@ -41,6 +40,7 @@ public class ResetManager {
     private final Set<UUID> awaitingPlacement = new HashSet<>();
     private Config placementCfg;
     private @Nullable BlockPos placementSpawn;
+    private int resetTick;
 
     public ResetManager(
         MinecraftServer server, ActiveWorlds activeWorlds, Supplier<WorldPool> worldPoolSupplier,
@@ -93,7 +93,7 @@ public class ResetManager {
             playerManager.respawnInto(player, gameOverworld, spawn);
         }
 
-        postReset(cfg, pooled.spawn());
+        postReset(cfg, pooled.spawn(), false);
     }
 
     private void resetWithPoolViaLobby(Config cfg, WorldPool pool, PooledWorlds pooled) {
@@ -103,7 +103,7 @@ public class ResetManager {
         adoptPooledWorlds(pool, pooled);
         retiringWorlds.add(live.backup(), live.all());
 
-        postReset(cfg, pooled.spawn());
+        postReset(cfg, pooled.spawn(), true);
     }
 
     private void resetInPlace(Config cfg, long seed) {
@@ -116,7 +116,7 @@ public class ResetManager {
         tickKeepAlive();
         BlockPos customSpawn = SpawnSearch.findSpawn(activeWorlds.overworld(), cfg.spawnNear, server);
 
-        postReset(cfg, customSpawn);
+        postReset(cfg, customSpawn, true);
     }
 
     public void restore(Config cfg, SavedBackups.OpenedWorlds worlds) {
@@ -126,7 +126,7 @@ public class ResetManager {
         activeWorlds.set(worlds.overworld(), worlds.nether(), worlds.end(), 0);
         retiringWorlds.add(live.backup(), live.all());
 
-        postReset(cfg, worlds.spawn());
+        postReset(cfg, worlds.spawn(), true);
     }
 
     private LiveWorlds beginReset(Config cfg) {
@@ -208,7 +208,7 @@ public class ResetManager {
         ChunkLoading.runDistanceManagerUpdates(chunkSource);
     }
 
-    private void postReset(Config cfg, @Nullable BlockPos customSpawn) {
+    private void postReset(Config cfg, @Nullable BlockPos customSpawn, boolean viaLobby) {
         triggers.reset();
         runManager.onReset();
         setTimeOfDay(cfg);
@@ -220,8 +220,9 @@ public class ResetManager {
         awaitingPlacement.clear();
         placementCfg = cfg;
         placementSpawn = customSpawn;
+        resetTick = server.getTickCount();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (ClientLoadTracker.isLoading(player)) {
+            if (viaLobby) {
                 awaitingPlacement.add(player.getUUID());
                 continue;
             }
@@ -232,11 +233,10 @@ public class ResetManager {
     }
 
     public void tick() {
-        if (awaitingPlacement.isEmpty()) return;
+        if (awaitingPlacement.isEmpty() || server.getTickCount() == resetTick) return;
         awaitingPlacement.removeIf(uuid -> {
             ServerPlayer player = server.getPlayerList().getPlayer(uuid);
             if (player == null || playerResetState.isProcessed(uuid)) return true;
-            if (ClientLoadTracker.isLoading(player)) return false;
             placePlayer(player);
             playerResetState.markProcessed(uuid);
             return true;
