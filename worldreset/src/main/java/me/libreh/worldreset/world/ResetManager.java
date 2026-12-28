@@ -131,7 +131,6 @@ public class ResetManager {
 
     private LiveWorlds beginReset(Config cfg) {
         tickKeepAlive();
-        saveWorldData();
         boolean backup = activeWorlds.ageSeconds() >= TimeUtil.parseDuration(cfg.backupMinTime);
         LiveWorlds live = new LiveWorlds(activeWorlds.overworld(), activeWorlds.nether(), activeWorlds.end(), backup);
         if (backup && WorldBackup.enabled()) {
@@ -180,12 +179,6 @@ public class ResetManager {
             levels.getOrThrow(VanillaDimension.Nether),
             levels.getOrThrow(VanillaDimension.End)
         );
-    }
-
-    private void saveWorldData() {
-        WorldReset.LOGGER.debug("Saving player data...");
-        server.getPlayerList().saveAll();
-        tickKeepAlive();
     }
 
     private void tickKeepAlive() {
