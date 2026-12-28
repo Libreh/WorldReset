@@ -4,7 +4,6 @@ import me.libreh.worldreset.WorldReset;
 import me.libreh.worldreset.api.*;
 import me.libreh.worldreset.config.Config;
 import me.libreh.worldreset.config.SpawnType;
-import me.libreh.worldreset.util.SeedUtil;
 import me.libreh.worldreset.util.TimeUtil;
 import net.casual.arcade.dimensions.level.CustomLevel;
 import net.casual.arcade.dimensions.level.vanilla.VanillaDimension;
@@ -25,12 +24,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Supplier;
 
 public class ResetManager {
     private final MinecraftServer server;
     private final ActiveWorlds activeWorlds;
-    private final Supplier<WorldPool> worldPoolSupplier;
     private final PlayerManager playerManager;
     private final PlayerResetState playerResetState;
     private final TriggerTracker triggers;
@@ -43,13 +40,11 @@ public class ResetManager {
     private int resetTick;
 
     public ResetManager(
-        MinecraftServer server, ActiveWorlds activeWorlds, Supplier<WorldPool> worldPoolSupplier,
-        PlayerManager playerManager, PlayerResetState playerResetState, TriggerTracker triggers,
-        RunManager runManager, RetiringWorlds retiringWorlds
+        MinecraftServer server, ActiveWorlds activeWorlds, PlayerManager playerManager,
+        PlayerResetState playerResetState, TriggerTracker triggers, RunManager runManager, RetiringWorlds retiringWorlds
     ) {
         this.server = server;
         this.activeWorlds = activeWorlds;
-        this.worldPoolSupplier = worldPoolSupplier;
         this.playerManager = playerManager;
         this.playerResetState = playerResetState;
         this.triggers = triggers;
@@ -57,11 +52,8 @@ public class ResetManager {
         this.retiringWorlds = retiringWorlds;
     }
 
-    public void resetWorlds(Config cfg, String seed) {
-        long seedLong = SeedUtil.parseSeed(seed.isEmpty() ? cfg.seed : seed);
-
-        WorldPool pool = worldPoolSupplier.get();
-        PooledWorlds pooled = pool != null && pool.isReady() && !isSeedOverride(cfg, seed) ? pool.claim() : null;
+    public void resetWorlds(Config cfg, @Nullable WorldPool pool, long seed) {
+        PooledWorlds pooled = pool != null && pool.isReady() ? pool.claim() : null;
         if (pooled != null) {
             try {
                 if (cfg.spoofDimension) {
@@ -74,7 +66,7 @@ public class ResetManager {
                 WorldReset.LOGGER.error("Pool adoption failed, falling back to synchronous create", e);
             }
         }
-        resetInPlace(cfg, seedLong);
+        resetInPlace(cfg, seed);
     }
 
     public static boolean isSeedOverride(Config cfg, String seed) {

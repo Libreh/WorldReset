@@ -13,7 +13,7 @@ Integrates with [Fabric Permissions API](https://github.com/lucko/fabric-permiss
 
 | Command | Permission | Description                                                              |
 |---|---|--------------------------------------------------------------------------|
-| /worldreset reset [seed] | worldreset.reset | Immediately resets the world (optional seed, "random" supported)         |
+| /worldreset reset [seed] | worldreset.reset | Resets the world (optional seed, "random" supported). A given seed is built first, then the reset follows |
 | /worldreset reload | worldreset.reload | Reloads configuration                                                    |
 | /worldreset timer <duration> | worldreset.timer | Sets the reset timer (e.g. "5m", "300s")                                 |
 | /worldreset stop | worldreset.stop | Stops the timer                                                          |
@@ -50,7 +50,7 @@ Restoring works like a reset: players are moved to the restored world's spawn, `
 {
   // Don't touch!
   "config_version": 11,
-  // Number of worlds kept preloaded for instant resets, if 0 players need to be teleported to worldreset:lobby
+  // Number of worlds kept preloaded for instant resets. If 0, each world is built once a reset is asked for
   "pool_size": 1,
   // Generate pooled worlds on fewer threads while someone is playing, so the current world stays smooth.
   // The next world takes longer to be ready; a queued reset lifts it
@@ -62,8 +62,8 @@ Restoring works like a reset: players are moved to the restored world's spawn, `
   "backup_min_time": "1m",
   // Chunk radius to preload per world (number, or percentage of view distance e.g. "50%")
   "preload_distance": "4",
-  // Make a queued reset wait until all of that terrain is loaded. If false it goes ahead once the spawn is found,
-  // and players may see terrain loading in around them
+  // Make a queued reset wait until all of that terrain is loaded. If false it goes ahead once the area around
+  // spawn is loaded, and players may see terrain loading in further out
   "finish_preload_before_reset": false,
   // Spoofs custom worldreset:dimension id to show vanilla minecraft:dimension id
   // This is useful for compatibility with shaders which rely on vanilla dimensions ids

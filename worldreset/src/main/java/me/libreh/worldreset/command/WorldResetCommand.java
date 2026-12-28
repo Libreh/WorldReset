@@ -213,8 +213,9 @@ public final class WorldResetCommand {
     }
 
     static int resetWorlds(CommandSourceStack source, String seed) {
-        if (!WorldReset.worlds(source.getServer()).resetWorlds(seed)) {
-            source.sendSuccess(WorldManager::queuedResetMessage, false);
+        WorldManager worlds = WorldReset.worlds(source.getServer());
+        if (!worlds.resetWorlds(seed)) {
+            source.sendSuccess(worlds::queuedResetMessage, false);
         }
         return 1;
     }
@@ -279,8 +280,9 @@ public final class WorldResetCommand {
     }
 
     private static int startRun(CommandSourceStack source) {
-        if (!WorldReset.worlds(source.getServer()).start()) {
-            source.sendSuccess(WorldManager::queuedResetMessage, false);
+        WorldManager worlds = WorldReset.worlds(source.getServer());
+        if (!worlds.start()) {
+            source.sendSuccess(worlds::queuedResetMessage, false);
         }
         return 1;
     }

@@ -61,7 +61,9 @@ public class WorldManager implements WorldPoolHost {
 
     private record PendingRestore(SavedBackups.Backup backup, CompletableFuture<Path> copy, Consumer<Boolean> onDone) {}
 
-    private record PendingReset(String seed, boolean fromCountdown) {}
+    private record PendingReset(String seed, boolean fromCountdown, boolean background, boolean settingsChanged) {}
+
+    private final BackgroundBuild backgroundBuild;
 
     private String activeSeed;
     private Config.SpawnNear activeSpawnNear;
@@ -75,10 +77,11 @@ public class WorldManager implements WorldPoolHost {
         this.countdownManager = new CountdownManager(server, this.triggers, () -> resetting, this::runOwnsActionBar);
         this.activeWorlds = new ActiveWorlds(server);
         this.poolPreloader = new WorldPreloader(server, this::poolPreloadConcurrency);
+        this.backgroundBuild = new BackgroundBuild(server, taskExecutor);
         this.runManager = new RunManager(server, activeWorlds, countdownManager, () -> resetWorlds(""));
         this.retiringWorlds = new RetiringWorlds(server, player -> playerManager.moveOutOfRetiredWorld(player, activeWorlds.overworld()));
         this.resetManager = new ResetManager(
-            server, activeWorlds, this::getWorldPool, playerManager, playerResetState, triggers, runManager, retiringWorlds
+            server, activeWorlds, playerManager, playerResetState, triggers, runManager, retiringWorlds
         );
         lobbyWorld.prepareLobbyFiles(server);
         initGameWorlds(server);
@@ -141,8 +144,9 @@ public class WorldManager implements WorldPoolHost {
 
     public void onServerTick() {
         if (worldPool != null) {
-            worldPool.tick(!ClientLoadTracker.anyLoading() || pendingReset != null);
+            worldPool.tick(!ClientLoadTracker.anyLoading() || waitingForPool());
         }
+        backgroundBuild.tick();
         resetManager.tick();
         if (!ClientLoadTracker.anyLoading()) retiringWorlds.tick();
         finishRestore();
@@ -168,21 +172,41 @@ public class WorldManager implements WorldPoolHost {
         if (worldPool != null) {
             worldPool.cleanup();
         }
+        backgroundBuild.cancel();
         retiringWorlds.closeAll();
+    }
+
+    private boolean waitingForPool() {
+        return pendingReset != null && !pendingReset.background();
     }
 
     private void drainQueuedReset() {
         PendingReset request = pendingReset;
-        if (request == null || worldPool == null || !takePoolWorld()) return;
-        pendingReset = null;
-        resetWorlds(request.seed());
+        if (request == null) return;
+        if (hasPendingChanges()) {
+            commitPendingChanges();
+            if (request.background()) backgroundBuild.start(resolveSeed(request.seed()));
+            return;
+        }
+        if (!request.background() && worldPool == null) {
+            queueReset(request.seed(), request.fromCountdown(), true, false);
+            return;
+        }
+
+        WorldPool source = request.background() ? backgroundBuild.pool() : worldPool;
+        if (request.background() && backgroundBuild.hasFailed()) {
+            WorldReset.LOGGER.warn("Building a world in the background failed, building it on the server thread");
+            source = null;
+        } else if (!takeWorld(source)) {
+            return;
+        }
+        performReset(request.seed(), source);
         if (request.fromCountdown()) countdownManager.continueCountdown();
     }
 
-    private boolean takePoolWorld() {
-        return worldPool.isReady()
-            || !ConfigManager.config().finishPreloadBeforeReset
-            && worldPool.isPreloadedAround(LANDING_RADIUS) && worldPool.finalizePendingEarly();
+    private static boolean takeWorld(WorldPool pool) {
+        return pool.isReady() || !ConfigManager.config().finishPreloadBeforeReset
+            && pool.isPreloadedAround(LANDING_RADIUS) && pool.finalizePendingEarly();
     }
 
     public boolean restoreBackup(SavedBackups.Backup backup, Consumer<Boolean> onDone) {
@@ -208,6 +232,7 @@ public class WorldManager implements WorldPoolHost {
 
         boolean resumeCountdown = pendingReset != null && pendingReset.fromCountdown();
         pendingReset = null;
+        backgroundBuild.cancel();
         resetting = true;
         boolean restored = false;
         try {
@@ -231,7 +256,10 @@ public class WorldManager implements WorldPoolHost {
         }
     }
 
-    public static Component queuedResetMessage() {
+    public Component queuedResetMessage() {
+        if (pendingReset != null && (pendingReset.background() || pendingReset.settingsChanged())) {
+            return Component.literal("Building the world, the reset follows once it's ready").withStyle(ChatFormatting.YELLOW);
+        }
         return Component.literal("Next world isn't ready yet, reset queued")
                 .append(CommonComponents.NEW_LINE)
                 .append(Component.literal("Consider increasing pool_size in the config"))
@@ -247,28 +275,48 @@ public class WorldManager implements WorldPoolHost {
         if (hadPendingChanges) {
             commitPendingChanges();
         }
-        boolean seedOverride = ResetManager.isSeedOverride(ConfigManager.config(), seed);
-        boolean poolBusy = !hadPendingChanges && !seedOverride && worldPool != null && !takePoolWorld();
-        if (poolBusy) {
-            boolean inheritedFromCountdown = fromCountdown || (pendingReset != null && pendingReset.fromCountdown());
-            pendingReset = new PendingReset(seed, inheritedFromCountdown);
-            WorldReset.LOGGER.info("Reset queued: pool not ready (state={}, ready={})",
-                worldPool.getState(), worldPool.getReadyCount());
+        boolean background = worldPool == null || ResetManager.isSeedOverride(ConfigManager.config(), seed);
+        boolean inheritsCountdown = pendingReset != null && pendingReset.fromCountdown();
+        if (background || hadPendingChanges || !takeWorld(worldPool)) {
+            queueReset(seed, fromCountdown || inheritsCountdown, background, hadPendingChanges);
             return false;
         }
-        boolean resumeCountdown = !fromCountdown && pendingReset != null && pendingReset.fromCountdown();
+        performReset(seed, worldPool);
+        if (inheritsCountdown && !fromCountdown) countdownManager.continueCountdown();
+        return true;
+    }
+
+    private void queueReset(String seed, boolean fromCountdown, boolean background, boolean settingsChanged) {
+        boolean alreadyBuilding = background && !settingsChanged && pendingReset != null
+            && pendingReset.background() && pendingReset.seed().equals(seed);
+        if (!alreadyBuilding) {
+            backgroundBuild.cancel();
+            if (background) backgroundBuild.start(resolveSeed(seed));
+        }
+        pendingReset = new PendingReset(seed, fromCountdown, background, settingsChanged);
+        if (background) {
+            WorldReset.LOGGER.info("Reset queued: building its world in the background");
+        } else {
+            WorldReset.LOGGER.info("Reset queued: pool not ready (state={}, ready={})", worldPool.getState(), worldPool.getReadyCount());
+        }
+    }
+
+    private static long resolveSeed(String seed) {
+        return SeedUtil.parseSeed(seed.isEmpty() ? ConfigManager.config().seed : seed);
+    }
+
+    private void performReset(String seed, @Nullable WorldPool source) {
         pendingReset = null;
         resetting = true;
         try {
-            resetManager.resetWorlds(ConfigManager.config(), seed);
+            resetManager.resetWorlds(ConfigManager.config(), source, resolveSeed(seed));
         } catch (Throwable e) {
             WorldReset.LOGGER.error("Error during world reset", e);
         } finally {
             resetting = false;
             triggersDirty = false;
+            backgroundBuild.cancel();
         }
-        if (resumeCountdown) countdownManager.continueCountdown();
-        return true;
     }
 
     public boolean hasPendingChanges() {
@@ -412,7 +460,7 @@ public class WorldManager implements WorldPoolHost {
 
     @Override
     public boolean throttlePool() {
-        return ConfigManager.config().throttlePool && pendingReset == null && runManager.isRunning()
+        return ConfigManager.config().throttlePool && !waitingForPool() && runManager.isRunning()
             && server.getPlayerList().getPlayers().stream().anyMatch(player -> activeWorlds.isManaged(player.level()));
     }
 
