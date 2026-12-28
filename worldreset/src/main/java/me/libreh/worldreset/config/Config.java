@@ -225,14 +225,14 @@ public class Config {
         public void applyTo(ServerPlayer player) {
             PlayerResetEvents.BEFORE_PLAYER_RESET.invoker().onPlayerReset(player);
             if (effects) PlayerReset.resetEffects(player);
+            if (inventory) PlayerReset.resetInventory(player);
+            if (attributes) PlayerReset.resetAttributes(player);
             if (health) PlayerReset.resetHealth(player);
             if (hunger) PlayerReset.resetHunger(player);
             if (statistics) PlayerReset.resetStatistics(player);
             if (advancements) PlayerReset.resetAdvancements(player);
             if (experience) PlayerReset.resetExperience(player);
-            if (inventory) PlayerReset.resetInventory(player);
             if (recipes) PlayerReset.resetRecipes(player);
-            if (attributes) PlayerReset.resetAttributes(player);
             if (!gamemode.equalsIgnoreCase("none")) {
                 PlayerReset.resetGameMode(player, GameType.byName(gamemode));
             }

@@ -7,7 +7,13 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stat;
 import net.minecraft.stats.StatType;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeMap;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 
@@ -18,14 +24,14 @@ import java.util.Optional;
 public class PlayerReset {
     public static void resetAll(ServerPlayer player) {
         resetEffects(player);
+        resetInventory(player);
+        resetAttributes(player);
         resetHealth(player);
         resetHunger(player);
         resetStatistics(player);
         resetAdvancements(player);
         resetExperience(player);
-        resetInventory(player);
         resetRecipes(player);
-        resetAttributes(player);
     }
 
     public static void resetEffects(ServerPlayer player) {
@@ -94,9 +100,34 @@ public class PlayerReset {
     }
 
     public static void resetAttributes(ServerPlayer player) {
-        for (AttributeInstance attr : player.getAttributes().getAttributesToSync()) {
-            player.getAttributes().resetBaseValue(attr.getAttribute());
+        AttributeMap attributes = player.getAttributes();
+        for (EquipmentSlot slot : EquipmentSlot.VALUES) {
+            EnchantmentHelper.stopLocationBasedEffects(player.getItemBySlot(slot), player, slot);
         }
+        BuiltInRegistries.ATTRIBUTE.listElements().forEach(attribute -> {
+            if (!attributes.hasAttribute(attribute)) return;
+            AttributeInstance instance = attributes.getInstance(attribute);
+            if (instance == null) return;
+            instance.removeModifiers();
+            attributes.resetBaseValue(attribute);
+        });
+        restoreModifiers(player, attributes);
+    }
+
+    private static void restoreModifiers(ServerPlayer player, AttributeMap attributes) {
+        for (EquipmentSlot slot : EquipmentSlot.VALUES) {
+            ItemStack stack = player.getItemBySlot(slot);
+            if (stack.isEmpty() || stack.isBroken()) continue;
+            stack.forEachModifier(slot, (attribute, modifier) -> {
+                AttributeInstance instance = attributes.getInstance(attribute);
+                if (instance != null) instance.addOrUpdateTransientModifier(modifier);
+            });
+            EnchantmentHelper.runLocationChangedEffects(player.level(), stack, player, slot);
+        }
+        for (MobEffectInstance effect : player.getActiveEffects()) {
+            effect.getEffect().value().addAttributeModifiers(attributes, effect.getAmplifier());
+        }
+        player.setSprinting(player.isSprinting());
     }
 
     public static void resetGameMode(ServerPlayer player, GameType gameType) {
