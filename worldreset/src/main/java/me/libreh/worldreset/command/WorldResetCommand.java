@@ -20,6 +20,8 @@ import me.libreh.worldreset.predicate.ItemCollectedPredicate;
 import me.libreh.worldreset.predicate.PortalEnterPredicate;
 import me.libreh.worldreset.predicate.Trigger;
 import me.libreh.worldreset.util.TimeUtil;
+import me.libreh.worldreset.world.CountdownManager;
+import me.libreh.worldreset.world.SavedBackups;
 import me.libreh.worldreset.world.WorldManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.advancements.AdvancementHolder;
@@ -33,8 +35,10 @@ import net.minecraft.commands.arguments.ResourceArgument;
 import net.minecraft.commands.arguments.ResourceOrTagArgument;
 import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -50,6 +54,9 @@ public final class WorldResetCommand {
             (server, ctx, builder) -> builder.suggest("random").buildFuture());
     private static final SuggestionProvider<CommandSourceStack> SUGGEST_DIMENSIONS = SuggestionProviders.serverOnly(
             (server, ctx, builder) -> SuggestionContext.suggestResource(server.levelKeys().stream().map(ResourceKey::identifier), builder));
+    private static final SuggestionProvider<CommandSourceStack> SUGGEST_BACKUPS = SuggestionProviders.serverOnly(
+            (server, ctx, builder) -> SuggestionContext.suggest(SavedBackups.list(server).stream()
+                    .filter(SavedBackups.Backup::restorable).map(SavedBackups.Backup::name), builder));
     private static final SimpleCommandExceptionType INDEX_OUT_OF_RANGE = new SimpleCommandExceptionType(
             Component.literal("Trigger index out of range"));
 
@@ -116,6 +123,14 @@ public final class WorldResetCommand {
                         .then(Commands.literal("require_surface")
                                 .then(Commands.argument("value", BooleanArgument.bool())
                                         .executes(WorldResetCommand::setRequireSurface))))
+                .then(Commands.literal("backup")
+                        .requires(WorldReset.permission("backup"))
+                        .then(Commands.literal("list")
+                                .executes(ctx -> listBackups(ctx.getSource())))
+                        .then(Commands.literal("restore")
+                                .then(Commands.argument("name", StringArgument.word())
+                                        .suggests(SUGGEST_BACKUPS)
+                                        .executes(WorldResetCommand::restoreBackup))))
                 .then(Commands.literal("triggers")
                         .requires(WorldReset.permission("triggers"))
                         .then(Commands.literal("list")
@@ -201,6 +216,65 @@ public final class WorldResetCommand {
         if (!WorldReset.worlds(source.getServer()).resetWorlds(seed)) {
             source.sendSuccess(WorldManager::queuedResetMessage, false);
         }
+        return 1;
+    }
+
+    private static int listBackups(CommandSourceStack source) {
+        List<SavedBackups.Backup> backups = SavedBackups.list(source.getServer());
+        if (backups.isEmpty()) {
+            source.sendSuccess(() -> Component.literal("There are no backups"), false);
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Backups, newest first:"), false);
+        for (SavedBackups.Backup backup : backups) {
+            source.sendSuccess(() -> describeBackup(backup), false);
+        }
+        return backups.size();
+    }
+
+    private static Component describeBackup(SavedBackups.Backup backup) {
+        MutableComponent line = Component.literal("  " + backup.name());
+        if (!backup.restorable()) {
+            return line.append(" - incomplete, can't be restored").withStyle(ChatFormatting.GRAY);
+        }
+        SavedBackups.RunInfo info = backup.info();
+        if (info != null) {
+            if (info.startedAtMillis() > 0) {
+                line.append(" - " + CountdownManager.format((int) ((info.endedAtMillis() - info.startedAtMillis()) / 1000)));
+            }
+            line.append(" - seed " + info.seed());
+        }
+        String command = "/worldreset backup restore " + backup.name();
+        return line.withStyle(style -> style
+                .withClickEvent(new ClickEvent.SuggestCommand(command))
+                .withHoverEvent(new HoverEvent.ShowText(Component.literal("Click to restore"))));
+    }
+
+    private static int restoreBackup(CommandContext<CommandSourceStack> ctx) {
+        CommandSourceStack source = ctx.getSource();
+        String name = StringArgument.getString(ctx, "name");
+        SavedBackups.Backup backup = SavedBackups.list(source.getServer()).stream()
+                .filter(candidate -> candidate.name().equals(name)).findFirst().orElse(null);
+        if (backup == null) {
+            source.sendFailure(Component.literal("There's no backup called " + name));
+            return 0;
+        }
+        if (!backup.restorable()) {
+            source.sendFailure(Component.literal("Backup " + name + " is incomplete and can't be restored"));
+            return 0;
+        }
+        boolean started = WorldReset.worlds(source.getServer()).restoreBackup(backup, restored -> {
+            if (restored) {
+                source.sendSuccess(() -> Component.literal("Restored backup " + name), true);
+            } else {
+                source.sendFailure(Component.literal("Couldn't restore backup " + name + ", see the server log"));
+            }
+        });
+        if (!started) {
+            source.sendFailure(Component.literal("Another backup is still being restored"));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Restoring backup " + name + "..."), true);
         return 1;
     }
 

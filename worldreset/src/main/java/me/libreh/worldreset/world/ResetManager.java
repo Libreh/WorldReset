@@ -119,11 +119,25 @@ public class ResetManager {
         postReset(cfg, customSpawn);
     }
 
+    public void restore(Config cfg, SavedBackups.OpenedWorlds worlds) {
+        movePlayersToLobby();
+        LiveWorlds live = beginReset(cfg);
+
+        activeWorlds.set(worlds.overworld(), worlds.nether(), worlds.end(), 0);
+        retiringWorlds.add(live.backup(), live.all());
+
+        postReset(cfg, worlds.spawn());
+    }
+
     private LiveWorlds beginReset(Config cfg) {
         tickKeepAlive();
         saveWorldData();
         boolean backup = activeWorlds.ageSeconds() >= TimeUtil.parseDuration(cfg.backupMinTime);
         LiveWorlds live = new LiveWorlds(activeWorlds.overworld(), activeWorlds.nether(), activeWorlds.end(), backup);
+        if (backup && WorldBackup.enabled()) {
+            SavedBackups.writeInfo(server, live.overworld(), new SavedBackups.RunInfo(live.overworld().getSeed(),
+                live.overworld().getRespawnData().pos(), activeWorlds.startedAtMillis(), System.currentTimeMillis()));
+        }
         ResetCleanup.clear(server, cfg.clearScoreboard, cfg.clearTeams, live.overworld(), live.nether(), live.end());
         return live;
     }

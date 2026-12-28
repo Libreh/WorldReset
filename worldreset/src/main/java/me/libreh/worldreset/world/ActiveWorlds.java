@@ -34,6 +34,10 @@ public final class ActiveWorlds {
         return level == overworld || level == nether || level == end;
     }
 
+    public long startedAtMillis() {
+        return startedAtMillis;
+    }
+
     public long ageSeconds() {
         return (System.currentTimeMillis() - startedAtMillis) / 1000;
     }

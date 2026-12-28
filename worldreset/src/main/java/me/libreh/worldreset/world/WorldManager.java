@@ -28,11 +28,13 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 public class WorldManager implements WorldPoolHost {
     private final MinecraftServer server;
@@ -52,6 +54,10 @@ public class WorldManager implements WorldPoolHost {
     private @Nullable WorldPool worldPool;
 
     private @Nullable PendingReset pendingReset;
+
+    private @Nullable PendingRestore pendingRestore;
+
+    private record PendingRestore(SavedBackups.Backup backup, CompletableFuture<Path> copy, Consumer<Boolean> onDone) {}
 
     private record PendingReset(String seed, boolean fromCountdown) {}
 
@@ -75,6 +81,7 @@ public class WorldManager implements WorldPoolHost {
         lobbyWorld.prepareLobbyFiles(server);
         initGameWorlds(server);
         cleanupOrphanedPoolWorlds(server);
+        SavedBackups.deleteUnusedCopies(server);
         WorldBackup.setLimit(ConfigManager.config().backupLimit);
         this.activeSeed = ConfigManager.config().seed;
         this.activeSpawnNear = ConfigManager.config().spawnNear.copy();
@@ -136,6 +143,7 @@ public class WorldManager implements WorldPoolHost {
         }
         resetManager.tick();
         if (!ClientLoadTracker.anyLoading()) retiringWorlds.tick();
+        finishRestore();
         drainQueuedReset();
         evaluateTriggers();
         runManager.tick();
@@ -172,6 +180,45 @@ public class WorldManager implements WorldPoolHost {
     private boolean takePoolWorld() {
         return worldPool.isReady()
             || !ConfigManager.config().finishPreloadBeforeReset && worldPool.finalizePendingEarly();
+    }
+
+    public boolean restoreBackup(SavedBackups.Backup backup, Consumer<Boolean> onDone) {
+        if (pendingRestore != null) return false;
+        WorldReset.LOGGER.info("Copying backup {} to restore it", backup.name());
+        pendingRestore = new PendingRestore(backup, SavedBackups.copy(server, backup), onDone);
+        return true;
+    }
+
+    private void finishRestore() {
+        PendingRestore restore = pendingRestore;
+        if (restore == null || !restore.copy().isDone()) return;
+        pendingRestore = null;
+
+        SavedBackups.OpenedWorlds worlds;
+        try {
+            worlds = SavedBackups.open(server, restore.copy().join(), restore.backup().info());
+        } catch (Throwable e) {
+            WorldReset.LOGGER.error("Failed to restore backup {}, keeping the current world", restore.backup().name(), e);
+            restore.onDone().accept(false);
+            return;
+        }
+
+        boolean resumeCountdown = pendingReset != null && pendingReset.fromCountdown();
+        pendingReset = null;
+        resetting = true;
+        boolean restored = false;
+        try {
+            resetManager.restore(ConfigManager.config(), worlds);
+            restored = true;
+            WorldReset.LOGGER.info("Restored backup {}", restore.backup().name());
+        } catch (Throwable e) {
+            WorldReset.LOGGER.error("Error while restoring backup {}", restore.backup().name(), e);
+        } finally {
+            resetting = false;
+            triggersDirty = false;
+        }
+        if (resumeCountdown) countdownManager.continueCountdown();
+        restore.onDone().accept(restored);
     }
 
     private void broadcastQueuedReset() {

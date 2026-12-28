@@ -31,12 +31,18 @@ Integrates with [Fabric Permissions API](https://github.com/lucko/fabric-permiss
 | /worldreset triggers add <stop\|reset> item <item> [count] [require_all_players] | worldreset.triggers | Adds an item collected trigger (count: items needed, default 1)          |
 | /worldreset triggers add <stop\|reset> advancement <id> [require_all_players] | worldreset.triggers | Adds an advancement trigger                                              |
 | /worldreset start | worldreset.start | Ends the current run and starts a new one in a fresh world |
+| /worldreset backup list | worldreset.backup | Lists the backups of past worlds, newest first |
+| /worldreset backup restore <name> | worldreset.backup | Swaps the current world for a copy of a backup |
 | /worldreset lives <count> | worldreset.lives | Sets the shared lives per run (0 disables lives) |
 | /reset [seed] | worldreset.reset | Alias for /worldreset reset                                              |
 
 `/wr` is an alias for `/worldreset`. All permissions default to operator level 2.
 
 Durations support seconds (`15`/`15s`), minutes (`3m`), hours (`2h`), days (`7d`), and combinations (`1h30m`).
+
+### Restoring backups
+
+Restoring works like a reset: players are moved to the restored world's spawn, `reset_on_load` applies, and the speedrun timer starts over. The backup itself is kept. Only the worlds are backed up, not inventories, advancements or statistics.
 
 ## Configuration
 
