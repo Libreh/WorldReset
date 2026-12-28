@@ -6,7 +6,6 @@ import eu.pb4.predicate.api.MinecraftPredicate;
 import me.libreh.worldreset.WorldReset;
 import me.libreh.worldreset.api.PlayerReset;
 import me.libreh.worldreset.api.PlayerResetEvents;
-import me.libreh.worldreset.predicate.AdvancementPredicate;
 import me.libreh.worldreset.predicate.EntityDeathPredicate;
 import me.libreh.worldreset.predicate.PortalEnterPredicate;
 import net.minecraft.advancements.predicates.GameTypePredicate;
@@ -103,11 +102,6 @@ public class Config {
                 false,
                 Optional.of(Identifier.parse("minecraft:the_end")),
                 Optional.empty(),
-                Optional.empty()
-            ));
-            list.add(new AdvancementPredicate(
-                Identifier.parse("minecraft:nether/uneasy_alliance"),
-                false,
                 Optional.empty()
             ));
             return list;

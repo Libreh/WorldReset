@@ -128,7 +128,6 @@ public class ConfigManager {
                 ed.addProperty("entity", "minecraft:ender_dragon");
                 triggers.add(ed);
             }
-            addWitherTriggers(triggers);
             json.add("stop_triggers", triggers);
         } else if (json.has("stop_triggers")) {
             JsonArray triggers = json.getAsJsonArray("stop_triggers");
@@ -141,7 +140,6 @@ public class ConfigManager {
                     obj.addProperty("type", "worldreset:" + type);
                 }
             }
-            if (configVersion < 7) addWitherTriggers(triggers);
         }
 
         if (!json.has("reset_triggers")) {
@@ -210,26 +208,6 @@ public class ConfigManager {
             if (!obj.has("origin_dimension")) continue;
             obj.add("from", obj.get("origin_dimension"));
             obj.remove("origin_dimension");
-        }
-    }
-
-    private static void addWitherTriggers(JsonArray triggers) {
-        boolean hasUneasyAlliance = false;
-        for (var element : triggers) {
-            if (!element.isJsonObject()) continue;
-            JsonObject obj = element.getAsJsonObject();
-            String type = obj.has("type") ? obj.get("type").getAsString() : "";
-            if (type.equals("worldreset:advancement") && obj.has("advancement")
-                    && obj.get("advancement").getAsString().equals("minecraft:nether/uneasy_alliance")) {
-                hasUneasyAlliance = true;
-            }
-        }
-        if (!hasUneasyAlliance) {
-            JsonObject adv = new JsonObject();
-            adv.addProperty("type", "worldreset:advancement");
-            adv.addProperty("advancement", "minecraft:nether/uneasy_alliance");
-            adv.addProperty("require_all_players", false);
-            triggers.add(adv);
         }
     }
 

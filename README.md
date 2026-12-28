@@ -109,11 +109,6 @@ Restoring works like a reset: players are moved to the restored world's spawn, `
         "block": "minecraft:end_portal",
         "from": "minecraft:the_end",
         "require_all_players": false
-      },
-      {
-        "type": "worldreset:advancement",
-        "advancement": "minecraft:nether/uneasy_alliance",
-        "require_all_players": false
       }
     ],
     // Shown when a reset trigger fires or lives run out. Title and subtitle support Placeholder API
