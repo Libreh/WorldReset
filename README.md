@@ -43,11 +43,22 @@ Durations support seconds (`15`/`15s`), minutes (`3m`), hours (`2h`), days (`7d`
 ```json5
 {
   // Don't touch!
-  "config_version": 8,
+  "config_version": 11,
   // Number of worlds kept preloaded for instant resets, if 0 players need to be teleported to worldreset:lobby
   "pool_size": 1,
+  // Generate pooled worlds on fewer threads while someone is playing, so the current world stays smooth.
+  // The next world takes longer to be ready; a queued reset lifts it
+  "throttle_pool": true,
+  // How many past resets to keep in <world>/backups, each with all three dimensions. The oldest are deleted
+  // first (0 disables backups)
+  "backup_limit": 10,
+  // Runs shorter than this are deleted instead of backed up (e.g. "90s", "5m"; "0s" backs up every run)
+  "backup_min_time": "1m",
   // Chunk radius to preload per world (number, or percentage of view distance e.g. "50%")
   "preload_distance": "4",
+  // Make a queued reset wait until all of that terrain is loaded. If false it goes ahead once the spawn is found,
+  // and players may see terrain loading in around them
+  "finish_preload_before_reset": false,
   // Spoofs custom worldreset:dimension id to show vanilla minecraft:dimension id
   // This is useful for compatibility with shaders which rely on vanilla dimensions ids
   // If enabled players are teleported to worldreset:lobby to avoid chunks bleeding into eachother
@@ -135,29 +146,29 @@ Durations support seconds (`15`/`15s`), minutes (`3m`), hours (`2h`), days (`7d`
   // Reset player state on world reset
   "reset_on_load": {
     // Remove all potion effects
-    "effects": false,
+    "effects": true,
     // Reset health, air supply, fire, and velocity
-    "health": false,
+    "health": true,
     // Reset food level and saturation
-    "hunger": false,
+    "hunger": true,
     // Reset all game statistics
-    "statistics": false,
+    "statistics": true,
     // Reset all advancements
-    "advancements": false,
+    "advancements": true,
     // Reset XP levels, points, and score
-    "experience": false,
+    "experience": true,
     // Clear inventory and ender chest contents
-    "inventory": false,
+    "inventory": true,
     // Reset recipe knowledge
-    "recipes": false,
+    "recipes": true,
     // Reset player attributes (health boost, speed, etc.)
-    "attributes": false,
+    "attributes": true,
     // Gamemode applied to each player after reset (overrides hardcore spectator lock); "none" to skip
     "gamemode": "survival",
     // Set time of day in game ticks (0-24000, -1 to disable)
-    "time_of_day": -1,
+    "time_of_day": 1000,
     // Reset weather to clear
-    "clear_weather": false
+    "clear_weather": true
   }
 }
 ```
