@@ -141,7 +141,7 @@ public class WorldManager implements WorldPoolHost {
 
     public void onServerTick() {
         if (worldPool != null) {
-            worldPool.tick();
+            worldPool.tick(!ClientLoadTracker.anyLoading() || pendingReset != null);
         }
         resetManager.tick();
         if (!ClientLoadTracker.anyLoading()) retiringWorlds.tick();
