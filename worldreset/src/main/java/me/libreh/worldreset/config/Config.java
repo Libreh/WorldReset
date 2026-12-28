@@ -65,7 +65,7 @@ public class Config {
         public String preloadDistance = "4";
 
         @SerializedName("finish_preload_before_reset")
-        public boolean finishPreloadBeforeReset = false;
+        public boolean finishPreloadBeforeReset = true;
     }
 
     public static class Backups {
@@ -110,7 +110,7 @@ public class Config {
 
     public static class Reset {
         @SerializedName("auto_reset")
-        public boolean autoReset = true;
+        public boolean autoReset = false;
 
         @SerializedName("auto_reset_delay")
         public int autoResetDelay = 0;
@@ -196,13 +196,13 @@ public class Config {
 
     public static class GameOverScreen extends RunEndScreen {
         public GameOverScreen() {
-            super("<red><bold>Game Over!", true);
+            super("<red>Game Over!", true);
         }
     }
 
     public static class VictoryScreen extends RunEndScreen {
         public VictoryScreen() {
-            super("<gold><bold>Victory!", false);
+            super("<gold>Victory!", false);
         }
     }
 

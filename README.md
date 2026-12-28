@@ -82,7 +82,7 @@ Restoring works like a reset: players are moved to the restored world's spawn, `
     "preload_distance": "4",
     // Make a queued reset wait until all of that terrain is loaded. If false it goes ahead once the area around
     // spawn is loaded, and players may see terrain loading in further out
-    "finish_preload_before_reset": false
+    "finish_preload_before_reset": true
   },
   // Copies of past worlds in <world>/backups
   "backups": {
@@ -115,7 +115,7 @@ Restoring works like a reset: players are moved to the restored world's spawn, `
     // placeholders and Text Placeholder formatting (e.g. "<red><bold>")
     "game_over": {
       "enabled": false,
-      "title": "<red><bold>Game Over!",
+      "title": "<red>Game Over!",
       "subtitle": "%worldreset:final_time%",
       // Switch every player in the game worlds to spectator
       "spectator": true
@@ -123,7 +123,7 @@ Restoring works like a reset: players are moved to the restored world's spawn, `
     // When enabled, a stop trigger ends the run as a victory instead of only stopping the timers
     "victory": {
       "enabled": false,
-      "title": "<gold><bold>Victory!",
+      "title": "<gold>Victory!",
       "subtitle": "%worldreset:final_time%",
       "spectator": false
     }
@@ -131,7 +131,7 @@ Restoring works like a reset: players are moved to the restored world's spawn, `
   // When the next reset happens
   "reset": {
     // Reset automatically once a run ends; if false, players wait until someone runs /worldreset start
-    "auto_reset": true,
+    "auto_reset": false,
     // Seconds to count down before the automatic reset (0 resets immediately)
     "auto_reset_delay": 0,
     // Triggers that immediately reset the world
