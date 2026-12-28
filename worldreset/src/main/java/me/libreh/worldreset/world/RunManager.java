@@ -1,15 +1,18 @@
 package me.libreh.worldreset.world;
 
+import me.libreh.worldreset.WorldReset;
 import me.libreh.worldreset.config.Config;
 import me.libreh.worldreset.config.ConfigManager;
 import me.libreh.worldreset.config.DeathHandling;
 import me.libreh.worldreset.placeholder.WorldResetPlaceholders;
 import me.libreh.worldreset.util.ClientLoadTracker;
 import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
@@ -27,8 +30,10 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Predicate;
 
 public class RunManager {
+    private static final Predicate<CommandSourceStack> CAN_START = WorldReset.permission("start");
     private static final int TICKS_PER_SECOND = 20;
     private static final int ACTION_BAR_INTERVAL = 10;
 
@@ -158,12 +163,12 @@ public class RunManager {
         if (showTimer) {
             line.append(Component.literal(timer.formatted()).withStyle(ChatFormatting.WHITE));
             if (isRunning() && timer.state() == SpeedrunTimer.State.WAITING) {
-                line.append(Component.literal(" - Move to start").withStyle(ChatFormatting.GRAY));
+                line.append(Component.literal(" - ").append(Component.translatable("worldreset.run.move_to_start")).withStyle(ChatFormatting.GRAY));
             }
         }
         if (resetAtTick >= 0) {
             if (showTimer) line.append(Component.literal(" - ").withStyle(ChatFormatting.GRAY));
-            line.append(Component.literal("Resetting in " + autoResetSecondsLeft()).withStyle(ChatFormatting.YELLOW));
+            line.append(Component.translatable("worldreset.reset.countdown", autoResetSecondsLeft()).withStyle(ChatFormatting.YELLOW));
         } else if (showTimer && countdownManager.isCountdownActive()) {
             line.append(Component.literal(" - ").withStyle(ChatFormatting.GRAY));
             line.append(CountdownManager.timerComponent(countdownManager.secondsLeft()));
@@ -191,16 +196,14 @@ public class RunManager {
     }
 
     private void broadcastStartPrompt() {
-        Component command = Component.literal("/wr start").setStyle(Style.EMPTY
+        Component button = ComponentUtils.wrapInSquareBrackets(Component.translatable("worldreset.run.start_button")).setStyle(Style.EMPTY
             .withColor(ChatFormatting.GREEN)
-            .withUnderlined(true)
             .withClickEvent(new ClickEvent.RunCommand("/wr start"))
-            .withHoverEvent(new HoverEvent.ShowText(Component.literal("Start a new run"))));
-        Component message = Component.literal("Run ended. Use ").withStyle(ChatFormatting.GRAY)
-            .append(command)
-            .append(Component.literal(" to start a new one.").withStyle(ChatFormatting.GRAY));
+            .withHoverEvent(new HoverEvent.ShowText(Component.literal("/wr start"))));
+        Component ended = Component.translatable("worldreset.run.ended").withStyle(ChatFormatting.GRAY);
+        Component endedWithButton = ended.copy().append(" ").append(button);
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            player.sendSystemMessage(message);
+            player.sendSystemMessage(CAN_START.test(player.createCommandSourceStack()) ? endedWithButton : ended);
         }
     }
 

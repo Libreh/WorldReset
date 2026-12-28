@@ -1,13 +1,13 @@
 package me.libreh.worldreset.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import net.minecraft.commands.arguments.BooleanArgument;
 import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import eu.pb4.predicate.api.MinecraftPredicate;
@@ -38,6 +38,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
@@ -59,7 +60,7 @@ public final class WorldResetCommand {
             (server, ctx, builder) -> SuggestionContext.suggest(SavedBackups.list(server).stream()
                     .filter(SavedBackups.Backup::restorable).map(SavedBackups.Backup::name), builder));
     private static final DynamicCommandExceptionType UNKNOWN_TRIGGER = new DynamicCommandExceptionType(
-            trigger -> Component.literal("There's no trigger named " + trigger));
+            trigger -> Component.translatable("worldreset.triggers.not_found", trigger));
 
     private enum TriggerList {
         STOP,
@@ -216,7 +217,7 @@ public final class WorldResetCommand {
     static int resetWorlds(CommandSourceStack source, String seed) {
         WorldManager worlds = WorldReset.worlds(source.getServer());
         if (!worlds.resetWorlds(seed)) {
-            source.sendSuccess(worlds::queuedResetMessage, false);
+            source.sendSuccess(() -> worlds.queuedResetMessage(source), false);
         }
         return 1;
     }
@@ -224,10 +225,10 @@ public final class WorldResetCommand {
     private static int listBackups(CommandSourceStack source) {
         List<SavedBackups.Backup> backups = SavedBackups.list(source.getServer());
         if (backups.isEmpty()) {
-            source.sendSuccess(() -> Component.literal("There are no backups"), false);
+            source.sendSuccess(() -> Component.translatable("worldreset.backup.none"), false);
             return 0;
         }
-        source.sendSuccess(() -> Component.literal("Backups, newest first:"), false);
+        source.sendSuccess(() -> Component.translatable("worldreset.backup.list"), false);
         for (SavedBackups.Backup backup : backups) {
             source.sendSuccess(() -> describeBackup(backup), false);
         }
@@ -235,21 +236,22 @@ public final class WorldResetCommand {
     }
 
     private static Component describeBackup(SavedBackups.Backup backup) {
-        MutableComponent line = Component.literal("  " + backup.name());
+        MutableComponent line = bullet().append(backupDate(backup.name()));
         if (!backup.restorable()) {
-            return line.append(" - incomplete, can't be restored").withStyle(ChatFormatting.GRAY);
+            return line.append(" - ").append(Component.translatable("worldreset.backup.incomplete")).withStyle(ChatFormatting.GRAY);
         }
         SavedBackups.RunInfo info = backup.info();
         if (info != null) {
             if (info.startedAtMillis() > 0) {
                 line.append(" - " + CountdownManager.format((int) ((info.endedAtMillis() - info.startedAtMillis()) / 1000)));
             }
-            line.append(" - seed " + info.seed());
+            line.append(" - ").append(Component.translatable("worldreset.backup.seed", String.valueOf(info.seed())));
         }
-        String command = "/worldreset backup restore " + backup.name();
-        return line.withStyle(style -> style
-                .withClickEvent(new ClickEvent.SuggestCommand(command))
-                .withHoverEvent(new HoverEvent.ShowText(Component.literal("Click to restore"))));
+        return line.append(" ").append(button("worldreset.backup.restore_button", ChatFormatting.GREEN, "/worldreset backup restore " + backup.name(), "worldreset.backup.restore_hover"));
+    }
+
+    private static String backupDate(String name) {
+        return name.replaceFirst("^(\\d{4}-\\d{2}-\\d{2})_(\\d{2})-(\\d{2})-(\\d{2})", "$1 $2:$3:$4");
     }
 
     private static int restoreBackup(CommandContext<CommandSourceStack> ctx) {
@@ -258,32 +260,33 @@ public final class WorldResetCommand {
         SavedBackups.Backup backup = SavedBackups.list(source.getServer()).stream()
                 .filter(candidate -> candidate.name().equals(name)).findFirst().orElse(null);
         if (backup == null) {
-            source.sendFailure(Component.literal("There's no backup called " + name));
+            source.sendFailure(Component.translatable("worldreset.backup.not_found", name));
             return 0;
         }
         if (!backup.restorable()) {
-            source.sendFailure(Component.literal("Backup " + name + " is incomplete and can't be restored"));
+            source.sendFailure(Component.translatable("worldreset.backup.not_restorable"));
             return 0;
         }
+        String date = backupDate(name);
         boolean started = WorldReset.worlds(source.getServer()).restoreBackup(backup, restored -> {
             if (restored) {
-                source.sendSuccess(() -> Component.literal("Restored backup " + name), true);
+                source.sendSuccess(() -> Component.translatable("worldreset.backup.restored", date), true);
             } else {
-                source.sendFailure(Component.literal("Couldn't restore backup " + name + ", see the server log"));
+                source.sendFailure(Component.translatable("worldreset.backup.failed"));
             }
         });
         if (!started) {
-            source.sendFailure(Component.literal("Another backup is still being restored"));
+            source.sendFailure(Component.translatable("worldreset.backup.busy"));
             return 0;
         }
-        source.sendSuccess(() -> Component.literal("Restoring backup " + name + "..."), true);
+        source.sendSuccess(() -> Component.translatable("worldreset.backup.restoring", date).withStyle(ChatFormatting.YELLOW), true);
         return 1;
     }
 
     private static int startRun(CommandSourceStack source) {
         WorldManager worlds = WorldReset.worlds(source.getServer());
         if (!worlds.start()) {
-            source.sendSuccess(worlds::queuedResetMessage, false);
+            source.sendSuccess(() -> worlds.queuedResetMessage(source), false);
         }
         return 1;
     }
@@ -292,10 +295,10 @@ public final class WorldResetCommand {
         int lives = IntegerArgument.getInteger(ctx, "count");
         ConfigManager.config().run.lives = lives;
         ConfigManager.save();
-        MutableComponent message = Component.literal(lives > 0 ? "Lives set to " + lives : "Lives disabled");
+        MutableComponent message = lives > 0 ? Component.translatable("worldreset.lives.set", lives) : Component.translatable("worldreset.lives.disabled");
         if (lives > 0 && hasPlayerDeathResetTrigger()) {
             message.append(CommonComponents.NEW_LINE)
-                .append(Component.literal("A player death reset trigger is also configured and will end the run on the first death")
+                .append(Component.translatable("worldreset.lives.death_trigger")
                     .withStyle(ChatFormatting.YELLOW));
         }
         ctx.getSource().sendSuccess(() -> message, false);
@@ -311,9 +314,9 @@ public final class WorldResetCommand {
     private static int reloadConfig(CommandSourceStack source) {
         if (ConfigManager.load()) {
             WorldReset.worlds(source.getServer()).onConfigReload();
-            source.sendSuccess(() -> withPendingNote(source.getServer(), Component.literal("Reloaded config!")), false);
+            source.sendSuccess(() -> withPendingNote(source.getServer(), Component.translatable("worldreset.config.reloaded").withStyle(ChatFormatting.GREEN)), false);
         } else {
-            source.sendFailure(Component.literal("Error occurred while reloading config!").withStyle(ChatFormatting.RED));
+            source.sendFailure(Component.translatable("worldreset.config.reload_failed"));
         }
         return 1;
     }
@@ -323,15 +326,16 @@ public final class WorldResetCommand {
         long seconds = TimeUtil.parseDuration(durationInput);
         MinecraftServer server = ctx.getSource().getServer();
         if (seconds == 0) {
-            WorldReset.worlds(server).stopCountdown();
-        } else {
-            WorldReset.worlds(server).setCountdownTimer(seconds);
+            return stopTimer(ctx.getSource());
         }
+        WorldReset.worlds(server).setCountdownTimer(seconds);
+        ctx.getSource().sendSuccess(() -> Component.translatable("worldreset.timer.set", CountdownManager.format((int) seconds)), false);
         return 1;
     }
 
     private static int stopTimer(CommandSourceStack source) {
         WorldReset.worlds(source.getServer()).stopCountdown();
+        source.sendSuccess(() -> Component.translatable("worldreset.timer.stopped"), false);
         return 1;
     }
 
@@ -339,7 +343,7 @@ public final class WorldResetCommand {
         String seed = StringArgument.getString(ctx, "seed");
         ConfigManager.config().world.seed = seed;
         ConfigManager.save();
-        ctx.getSource().sendSuccess(() -> withPendingNote(ctx.getSource().getServer(), Component.literal("Seed set to " + seed + ".")), false);
+        ctx.getSource().sendSuccess(() -> withPendingNote(ctx.getSource().getServer(), Component.translatable("worldreset.seed.set", seed)), false);
         return 1;
     }
 
@@ -349,9 +353,9 @@ public final class WorldResetCommand {
         ConfigManager.save();
         MutableComponent base;
         if (type == SpawnType.NONE) {
-            base = Component.literal("Spawn near disabled");
+            base = Component.translatable("worldreset.spawn.near_disabled");
         } else {
-            base = Component.literal("Spawn near set to " + type + ": " + target);
+            base = Component.translatable("worldreset.spawn.near", target);
         }
         source.sendSuccess(() -> withPendingNote(source.getServer(), base), false);
         return 1;
@@ -361,7 +365,7 @@ public final class WorldResetCommand {
         int blocks = IntegerArgument.getInteger(ctx, "blocks");
         ConfigManager.config().world.spawnNear.offset = blocks;
         ConfigManager.save();
-        ctx.getSource().sendSuccess(() -> withPendingNote(ctx.getSource().getServer(), Component.literal("Spawn offset set to " + blocks + " blocks")), false);
+        ctx.getSource().sendSuccess(() -> withPendingNote(ctx.getSource().getServer(), Component.translatable(blocks == 1 ? "worldreset.spawn.offset_single" : "worldreset.spawn.offset", blocks)), false);
         return 1;
     }
 
@@ -369,14 +373,14 @@ public final class WorldResetCommand {
         boolean value = BooleanArgument.getBool(ctx, "value");
         ConfigManager.config().world.spawnNear.requireSurface = value;
         ConfigManager.save();
-        ctx.getSource().sendSuccess(() -> withPendingNote(ctx.getSource().getServer(), Component.literal("Require surface set to " + value)), false);
+        ctx.getSource().sendSuccess(() -> withPendingNote(ctx.getSource().getServer(), Component.translatable("worldreset.spawn.require_surface", value)), false);
         return 1;
     }
 
     private static Component withPendingNote(MinecraftServer server, MutableComponent base) {
         if (WorldReset.worlds(server).hasPendingChanges()) {
             return base.append(CommonComponents.NEW_LINE)
-                .append(Component.literal("Applies on next reset").withStyle(ChatFormatting.YELLOW));
+                .append(Component.translatable("worldreset.config.next_reset").withStyle(ChatFormatting.YELLOW));
         }
         return base;
     }
@@ -393,26 +397,30 @@ public final class WorldResetCommand {
         }
         var triggers = getTriggers(listType);
         if (triggers.isEmpty()) {
-            ctx.getSource().sendSuccess(() -> Component.literal("No " + listType.label() + " triggers configured."), false);
+            ctx.getSource().sendSuccess(() -> Component.translatable("worldreset.triggers.none." + listType.label()), false);
             return 0;
         }
-        ctx.getSource().sendSuccess(() -> Component.literal(listType.label() + " triggers:"), false);
-        for (MinecraftPredicate trigger : triggers) {
-            ctx.getSource().sendSuccess(() -> Component.literal("  " + describe(trigger)), false);
+        ctx.getSource().sendSuccess(() -> Component.translatable("worldreset.triggers.list." + listType.label()), false);
+        List<String> keys = triggerKeys(triggers);
+        for (int i = 0; i < triggers.size(); i++) {
+            Component line = bullet().append(describe(ctx.getSource().getServer(), triggers.get(i))).append(" ")
+                    .append(button("worldreset.triggers.remove_button", ChatFormatting.RED, "/worldreset triggers remove " + listType.label() + " " + keys.get(i), "worldreset.triggers.remove_hover"));
+            ctx.getSource().sendSuccess(() -> line, false);
         }
         return triggers.size();
     }
 
     private static int clearTriggers(CommandContext<CommandSourceStack> ctx, TriggerList listType) {
         if (listType == TriggerList.BOTH) {
-            clearTriggers(ctx, TriggerList.STOP);
-            clearTriggers(ctx, TriggerList.RESET);
-            ctx.getSource().sendSuccess(() -> Component.literal("Cleared all triggers"), false);
+            getTriggers(TriggerList.STOP).clear();
+            getTriggers(TriggerList.RESET).clear();
+            ConfigManager.save();
+            ctx.getSource().sendSuccess(() -> Component.translatable("worldreset.triggers.cleared"), false);
             return 1;
         }
         getTriggers(listType).clear();
         ConfigManager.save();
-        ctx.getSource().sendSuccess(() -> Component.literal("Cleared all " + listType.label() + " triggers."), false);
+        ctx.getSource().sendSuccess(() -> Component.translatable("worldreset.triggers.cleared." + listType.label()), false);
         return 1;
     }
 
@@ -423,7 +431,7 @@ public final class WorldResetCommand {
         if (index < 0) throw UNKNOWN_TRIGGER.create(key);
         MinecraftPredicate removed = triggers.remove(index);
         ConfigManager.save();
-        ctx.getSource().sendSuccess(() -> Component.literal("Removed " + listType.label() + " trigger: " + describe(removed)), false);
+        ctx.getSource().sendSuccess(() -> Component.translatable("worldreset.triggers.removed." + listType.label(), describe(ctx.getSource().getServer(), removed)), false);
         return 1;
     }
 
@@ -431,38 +439,33 @@ public final class WorldResetCommand {
         var holder = ResourceArgument.getResource(ctx, "block", Registries.BLOCK);
         Identifier id = holder.key().identifier();
         PortalEnterPredicate entry = new PortalEnterPredicate(Optional.of(id), requireAll, from, to, Optional.empty());
-        getTriggers(listType).add(entry);
-        ConfigManager.save();
-        ctx.getSource().sendSuccess(() -> Component.literal("Added " + listType.label() + " trigger: " + describe(entry)), false);
-        return 1;
+        return addTrigger(ctx.getSource(), listType, entry);
     }
 
     private static int addItemTrigger(CommandContext<CommandSourceStack> ctx, TriggerList listType, int count, boolean requireAll) throws CommandSyntaxException {
         var holder = ResourceArgument.getResource(ctx, "item", Registries.ITEM);
         Identifier id = holder.key().identifier();
         ItemCollectedPredicate entry = new ItemCollectedPredicate(id, count, requireAll, Optional.empty());
-        getTriggers(listType).add(entry);
-        ConfigManager.save();
-        ctx.getSource().sendSuccess(() -> Component.literal("Added " + listType.label() + " trigger: " + describe(entry)), false);
-        return 1;
+        return addTrigger(ctx.getSource(), listType, entry);
     }
 
     private static int addDeathTrigger(CommandContext<CommandSourceStack> ctx, TriggerList listType, int count, boolean perPlayer) throws CommandSyntaxException {
         var holder = ResourceArgument.getResource(ctx, "entity", Registries.ENTITY_TYPE);
         Identifier id = holder.key().identifier();
         EntityDeathPredicate entry = new EntityDeathPredicate(id, count, perPlayer, Optional.empty());
-        getTriggers(listType).add(entry);
-        ConfigManager.save();
-        ctx.getSource().sendSuccess(() -> Component.literal("Added " + listType.label() + " trigger: " + describe(entry)), false);
-        return 1;
+        return addTrigger(ctx.getSource(), listType, entry);
     }
 
     private static int addAdvancementTrigger(CommandContext<CommandSourceStack> ctx, TriggerList listType, boolean requireAll) {
         Identifier id = IdentifierArgument.getId(ctx, "advancement");
         AdvancementPredicate entry = new AdvancementPredicate(id, requireAll, Optional.empty());
-        getTriggers(listType).add(entry);
+        return addTrigger(ctx.getSource(), listType, entry);
+    }
+
+    private static int addTrigger(CommandSourceStack source, TriggerList listType, MinecraftPredicate trigger) {
+        getTriggers(listType).add(trigger);
         ConfigManager.save();
-        ctx.getSource().sendSuccess(() -> Component.literal("Added " + listType.label() + " trigger: " + describe(entry)), false);
+        source.sendSuccess(() -> Component.translatable("worldreset.triggers.added." + listType.label(), describe(source.getServer(), trigger)), false);
         return 1;
     }
 
@@ -472,7 +475,7 @@ public final class WorldResetCommand {
             List<String> keys = triggerKeys(triggers);
             for (int i = 0; i < keys.size(); i++) {
                 if (keys.get(i).contains(builder.getRemainingLowerCase())) {
-                    builder.suggest(keys.get(i), Component.literal(describe(triggers.get(i))));
+                    builder.suggest(keys.get(i), describe(server, triggers.get(i)));
                 }
             }
             return builder.buildFuture();
@@ -490,7 +493,18 @@ public final class WorldResetCommand {
         return keys;
     }
 
-    private static String describe(MinecraftPredicate c) {
-        return c instanceof Trigger trigger ? trigger.describe() : c.identifier().toString();
+    private static Component describe(MinecraftServer server, MinecraftPredicate predicate) {
+        return predicate instanceof Trigger trigger ? trigger.describe(server) : Component.literal(predicate.identifier().toString());
+    }
+
+    private static MutableComponent button(String labelKey, ChatFormatting color, String command, String hoverKey) {
+        return ComponentUtils.wrapInSquareBrackets(Component.translatable(labelKey)).withStyle(style -> style
+                .withColor(color)
+                .withClickEvent(new ClickEvent.RunCommand(command))
+                .withHoverEvent(new HoverEvent.ShowText(Component.translatable(hoverKey))));
+    }
+
+    private static MutableComponent bullet() {
+        return Component.empty().append(Component.literal("\u2022 ").withStyle(ChatFormatting.GRAY));
     }
 }

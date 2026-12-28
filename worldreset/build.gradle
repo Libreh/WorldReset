@@ -17,6 +17,10 @@ dependencies {
     api project(path: ":worldreset-api")
     include project(path: ":worldreset-api")
 
+    compileOnly "xyz.nucleoid:server-translations-api:${project.server_translations_api_version}"
+    localRuntime "xyz.nucleoid:server-translations-api:${project.server_translations_api_version}"
+    include "xyz.nucleoid:server-translations-api:${project.server_translations_api_version}"
+
     compileOnly "io.github.llamalad7:mixinextras-common:0.5.4"
 
 

@@ -3,7 +3,6 @@ package me.libreh.worldreset.world;
 import me.libreh.worldreset.config.ConfigManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.Style;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -80,8 +79,7 @@ public class CountdownManager {
         if (!ConfigManager.config().reset.restartMessage) {
             return;
         }
-        Style style = Style.EMPTY.withBold(true).withColor(ChatFormatting.GREEN);
-        broadcastTimer(Component.literal("Resetting...").setStyle(style), false);
+        broadcastTimer(Component.translatable("worldreset.reset.resetting").withStyle(ChatFormatting.GREEN), false);
     }
 
     public static String format(int secondsLeft) {

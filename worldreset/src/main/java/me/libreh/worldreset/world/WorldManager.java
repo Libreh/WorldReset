@@ -16,9 +16,11 @@ import me.libreh.worldreset.util.SeedUtil;
 import net.casual.arcade.dimensions.ArcadeDimensions;
 import net.casual.arcade.dimensions.level.CustomLevel;
 import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -35,8 +37,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 public class WorldManager implements WorldPoolHost {
+    private static final Predicate<CommandSourceStack> CAN_RELOAD = WorldReset.permission("reload");
     private static final int LANDING_RADIUS = 2;
 
     private final MinecraftServer server;
@@ -250,20 +254,20 @@ public class WorldManager implements WorldPoolHost {
     }
 
     private void broadcastQueuedReset() {
-        Component msg = queuedResetMessage();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            player.sendSystemMessage(msg);
+            player.sendSystemMessage(queuedResetMessage(player.createCommandSourceStack()));
         }
     }
 
-    public Component queuedResetMessage() {
+    public Component queuedResetMessage(CommandSourceStack source) {
         if (pendingReset != null && (pendingReset.background() || pendingReset.settingsChanged())) {
-            return Component.literal("Building the world, the reset follows once it's ready").withStyle(ChatFormatting.YELLOW);
+            return Component.translatable("worldreset.reset.building").withStyle(ChatFormatting.YELLOW);
         }
-        return Component.literal("Next world isn't ready yet, reset queued")
-                .append(CommonComponents.NEW_LINE)
-                .append(Component.literal("Consider increasing the pool size in the config"))
-            .withStyle(ChatFormatting.YELLOW);
+        MutableComponent message = Component.translatable("worldreset.reset.waiting").withStyle(ChatFormatting.YELLOW);
+        if (CAN_RELOAD.test(source)) {
+            message.append(CommonComponents.NEW_LINE).append(Component.translatable("worldreset.reset.pool_tip"));
+        }
+        return message;
     }
 
     public boolean resetWorlds(String seed) {

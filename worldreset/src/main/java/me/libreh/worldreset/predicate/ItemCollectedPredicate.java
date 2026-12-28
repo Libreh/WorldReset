@@ -9,7 +9,9 @@ import eu.pb4.predicate.api.PredicateContext;
 import eu.pb4.predicate.api.PredicateResult;
 import eu.pb4.predicate.api.PredicateRegistry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.entity.player.Inventory;
@@ -83,15 +85,16 @@ public final class ItemCollectedPredicate extends AbstractPredicate implements T
 
     @Override
     public String key() {
-        return "item " + (count > 1 ? count + " " : "") + item.toShortString() + (requireAllPlayers ? " (all players)" : "");
+        return "item " + (count > 1 ? count + " " : "") + item.toShortString() + TriggerText.playersKey(requireAllPlayers);
     }
 
     @Override
-    public String describe() {
-        String desc = "item " + item;
-        if (count > 1) desc += " x" + count;
-        desc += requireAllPlayers ? " (all players)" : " (any player)";
-        return desc;
+    public Component describe(MinecraftServer server) {
+        Component name = BuiltInRegistries.ITEM.getOptional(item)
+            .map(found -> new ItemStack(found).getDisplayName()).orElseGet(() -> Component.literal("[" + item + "]"));
+        return Component.empty()
+            .append(count > 1 ? Component.translatable("worldreset.trigger.item_count", count, name) : Component.translatable("worldreset.trigger.item", name))
+            .append(TriggerText.players(requireAllPlayers));
     }
 
     private final class ItemState implements TriggerState {

@@ -8,10 +8,14 @@ import eu.pb4.predicate.api.MinecraftPredicate;
 import eu.pb4.predicate.api.PredicateContext;
 import eu.pb4.predicate.api.PredicateResult;
 import eu.pb4.predicate.api.PredicateRegistry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashSet;
@@ -87,16 +91,24 @@ public final class PortalEnterPredicate extends AbstractPredicate implements Tri
         return "portal " + block.map(Identifier::toShortString).orElse("any")
             + from.map(id -> " from " + id.toShortString()).orElse("")
             + to.map(id -> " to " + id.toShortString()).orElse("")
-            + (requireAllPlayers ? " (all players)" : "");
+            + TriggerText.playersKey(requireAllPlayers);
     }
 
     @Override
-    public String describe() {
-        String desc = "portal " + block.map(Identifier::toString).orElse("any");
-        if (from.isPresent()) desc += " from " + from.get();
-        if (to.isPresent()) desc += " to " + to.get();
-        desc += requireAllPlayers ? " (all players)" : " (any player)";
-        return desc;
+    public Component describe(MinecraftServer server) {
+        Component name = block.<Component>map(id -> BuiltInRegistries.BLOCK.getOptional(id)
+            .<Component>map(Block::getName).orElseGet(() -> Component.literal(id.toString()))).orElseGet(() -> Component.translatable("worldreset.trigger.any_portal"));
+        Component action;
+        if (from.isPresent() && to.isPresent()) {
+            action = Component.translatable("worldreset.trigger.portal_from_to", name, TriggerText.dimension(from.get()), TriggerText.dimension(to.get()));
+        } else if (from.isPresent()) {
+            action = Component.translatable("worldreset.trigger.portal_from", name, TriggerText.dimension(from.get()));
+        } else if (to.isPresent()) {
+            action = Component.translatable("worldreset.trigger.portal_to", name, TriggerText.dimension(to.get()));
+        } else {
+            action = Component.translatable("worldreset.trigger.portal", name);
+        }
+        return Component.empty().append(action).append(TriggerText.players(requireAllPlayers));
     }
 
     private final class PortalState implements TriggerState {

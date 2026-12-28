@@ -8,9 +8,13 @@ import eu.pb4.predicate.api.MinecraftPredicate;
 import eu.pb4.predicate.api.PredicateContext;
 import eu.pb4.predicate.api.PredicateResult;
 import eu.pb4.predicate.api.PredicateRegistry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -19,6 +23,7 @@ import java.util.UUID;
 
 public final class EntityDeathPredicate extends AbstractPredicate implements Trigger {
     public static final Identifier ID = Identifier.parse("worldreset:entity_death");
+    private static final Identifier PLAYER = Identifier.withDefaultNamespace("player");
 
     public static final MapCodec<EntityDeathPredicate> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             Identifier.CODEC.fieldOf("entity").forGetter(EntityDeathPredicate::entity),
@@ -72,10 +77,14 @@ public final class EntityDeathPredicate extends AbstractPredicate implements Tri
     }
 
     @Override
-    public String describe() {
-        String desc = "death " + entity;
-        if (count > 1) desc += " x" + count + (perPlayer ? " (per player)" : " (total)");
-        return desc;
+    public Component describe(MinecraftServer server) {
+        if (entity.equals(PLAYER)) {
+            if (count == 1) return Component.translatable("worldreset.trigger.player_death");
+            return Component.translatable(perPlayer ? "worldreset.trigger.player_deaths" : "worldreset.trigger.player_deaths_total", count);
+        }
+        Component name = BuiltInRegistries.ENTITY_TYPE.getOptional(entity)
+            .map(EntityType::getDescription).orElseGet(() -> Component.literal(entity.toString()));
+        return count == 1 ? Component.translatable("worldreset.trigger.death", name) : Component.translatable("worldreset.trigger.deaths", name, count);
     }
 
     private final class DeathState implements TriggerState {

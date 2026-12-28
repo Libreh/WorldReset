@@ -8,7 +8,11 @@ import eu.pb4.predicate.api.MinecraftPredicate;
 import eu.pb4.predicate.api.PredicateContext;
 import eu.pb4.predicate.api.PredicateResult;
 import eu.pb4.predicate.api.PredicateRegistry;
+import net.minecraft.advancements.AdvancementHolder;
+import net.minecraft.advancements.DisplayInfo;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.HashSet;
@@ -60,12 +64,15 @@ public final class AdvancementPredicate extends AbstractPredicate implements Tri
 
     @Override
     public String key() {
-        return "advancement " + advancement.toShortString() + (requireAllPlayers ? " (all players)" : "");
+        return "advancement " + advancement.toShortString() + TriggerText.playersKey(requireAllPlayers);
     }
 
     @Override
-    public String describe() {
-        return "advancement " + advancement + (requireAllPlayers ? " (all players)" : " (any player)");
+    public Component describe(MinecraftServer server) {
+        AdvancementHolder holder = server.getAdvancements().get(advancement);
+        Component title = holder == null ? Component.literal(advancement.toString())
+            : holder.value().display().map(DisplayInfo::title).orElseGet(() -> Component.literal(advancement.toString()));
+        return Component.empty().append(Component.translatable("worldreset.trigger.advancement", title)).append(TriggerText.players(requireAllPlayers));
     }
 
     private final class AdvancementState implements TriggerState {
