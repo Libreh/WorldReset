@@ -29,6 +29,9 @@ public class Config {
     @SerializedName("pool_size")
     public int poolSize = 1;
 
+    @SerializedName("throttle_pool")
+    public boolean throttlePool = true;
+
     @SerializedName("backup_limit")
     public int backupLimit = 10;
 

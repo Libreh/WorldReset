@@ -66,7 +66,7 @@ public class WorldManager implements WorldPoolHost {
         this.playerResetState = PlayerResetState.load(server);
         this.countdownManager = new CountdownManager(server, this.triggers, () -> resetting, this::runOwnsActionBar);
         this.activeWorlds = new ActiveWorlds(server);
-        this.poolPreloader = new WorldPreloader(server);
+        this.poolPreloader = new WorldPreloader(server, this::poolPreloadConcurrency);
         this.runManager = new RunManager(server, activeWorlds, countdownManager, () -> resetWorlds(""));
         this.retiringWorlds = new RetiringWorlds(server, player -> playerManager.moveOutOfRetiredWorld(player, activeWorlds.overworld()));
         this.resetManager = new ResetManager(
@@ -354,6 +354,17 @@ public class WorldManager implements WorldPoolHost {
     @Override
     public int maxPoolSize() {
         return ConfigManager.config().poolSize;
+    }
+
+    @Override
+    public boolean throttlePool() {
+        return ConfigManager.config().throttlePool && pendingReset == null && runManager.isRunning()
+            && server.getPlayerList().getPlayers().stream().anyMatch(player -> activeWorlds.isManaged(player.level()));
+    }
+
+    private int poolPreloadConcurrency() {
+        int auto = WorldPreloader.autoMaxConcurrentChunkLoads();
+        return worldPool != null && worldPool.isThrottled() ? Math.min(auto, poolWorkerThreads() + 1) : auto;
     }
 
     @Override
