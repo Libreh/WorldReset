@@ -21,7 +21,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 
 public class ConfigManager {
-    public static final int VERSION = 11;
+    public static final int VERSION = 12;
     private static final Path CONFIG_DIR = FabricLoader.getInstance().getConfigDir();
     private static final Path CONFIG_PATH = CONFIG_DIR.resolve("worldreset.json");
     private static final Path OLD_CONFIG_PATH = CONFIG_DIR.resolve("worldless.json");
@@ -69,9 +69,20 @@ public class ConfigManager {
         JsonObject json = JsonParser.parseString(raw).getAsJsonObject();
         int configVersion = json.has("config_version") ? json.get("config_version").getAsInt() : 0;
         if (configVersion < VERSION) {
+            keepOldConfig(raw, configVersion);
             migrate(json, configVersion);
         }
         return GSON.fromJson(json, Config.class);
+    }
+
+    private static void keepOldConfig(String raw, int configVersion) {
+        Path path = CONFIG_DIR.resolve("worldreset-v" + configVersion + ".json");
+        try {
+            Files.writeString(path, raw);
+            WorldReset.LOGGER.info("Kept the old config as {}", path.getFileName());
+        } catch (IOException e) {
+            WorldReset.LOGGER.warn("Couldn't keep a copy of the old config", e);
+        }
     }
 
     private static void migrate(JsonObject json, int configVersion) {
@@ -153,7 +164,42 @@ public class ConfigManager {
             renamePortalOrigin(json.getAsJsonArray("reset_triggers"));
         }
 
+        if (configVersion < 12) {
+            moveIntoSections(json);
+        }
+
         json.addProperty("config_version", VERSION);
+    }
+
+    private static void moveIntoSections(JsonObject json) {
+        move(json, "seed", "world", "seed");
+        move(json, "spawn_near", "world", "spawn_near");
+        move(json, "spoof_dimension", "world", "spoof_dimension");
+        move(json, "pool_size", "pool", "size");
+        move(json, "throttle_pool", "pool", "throttle");
+        move(json, "preload_distance", "pool", "preload_distance");
+        move(json, "finish_preload_before_reset", "pool", "finish_preload_before_reset");
+        move(json, "backup_limit", "backups", "limit");
+        move(json, "backup_min_time", "backups", "min_time");
+        move(json, "speedrun_timer", "run", "speedrun_timer");
+        move(json, "death_handling", "run", "death_handling");
+        move(json, "lives", "run", "lives");
+        move(json, "stop_triggers", "run", "stop_triggers");
+        move(json, "game_over", "run", "game_over");
+        move(json, "victory", "run", "victory");
+        move(json, "auto_reset", "reset", "auto_reset");
+        move(json, "auto_reset_delay", "reset", "auto_reset_delay");
+        move(json, "reset_triggers", "reset", "reset_triggers");
+        move(json, "countdown_sounds", "reset", "countdown_sounds");
+        move(json, "restart_message", "reset", "restart_message");
+        move(json, "clear_scoreboard", "reset_on_load", "clear_scoreboard");
+        move(json, "clear_teams", "reset_on_load", "clear_teams");
+    }
+
+    private static void move(JsonObject json, String key, String section, String newKey) {
+        if (!json.has(key)) return;
+        if (!json.has(section)) json.add(section, new JsonObject());
+        json.getAsJsonObject(section).add(newKey, json.remove(key));
     }
 
     private static void renamePortalOrigin(JsonArray triggers) {

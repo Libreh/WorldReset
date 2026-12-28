@@ -289,7 +289,7 @@ public final class WorldResetCommand {
 
     private static int setLives(CommandContext<CommandSourceStack> ctx) {
         int lives = IntegerArgument.getInteger(ctx, "count");
-        ConfigManager.config().lives = lives;
+        ConfigManager.config().run.lives = lives;
         ConfigManager.save();
         MutableComponent message = Component.literal(lives > 0 ? "Lives set to " + lives : "Lives disabled");
         if (lives > 0 && hasPlayerDeathResetTrigger()) {
@@ -303,7 +303,7 @@ public final class WorldResetCommand {
 
     private static boolean hasPlayerDeathResetTrigger() {
         Identifier player = Identifier.withDefaultNamespace("player");
-        return ConfigManager.config().resetTriggers.stream()
+        return ConfigManager.config().reset.resetTriggers.stream()
                 .anyMatch(trigger -> trigger instanceof EntityDeathPredicate death && death.entity().equals(player));
     }
 
@@ -336,15 +336,15 @@ public final class WorldResetCommand {
 
     private static int setSeed(CommandContext<CommandSourceStack> ctx) {
         String seed = StringArgument.getString(ctx, "seed");
-        ConfigManager.config().seed = seed;
+        ConfigManager.config().world.seed = seed;
         ConfigManager.save();
         ctx.getSource().sendSuccess(() -> withPendingNote(ctx.getSource().getServer(), Component.literal("Seed set to " + seed + ".")), false);
         return 1;
     }
 
     private static int setSpawnType(CommandSourceStack source, SpawnType type, String target) {
-        ConfigManager.config().spawnNear.type = type;
-        ConfigManager.config().spawnNear.target = target;
+        ConfigManager.config().world.spawnNear.type = type;
+        ConfigManager.config().world.spawnNear.target = target;
         ConfigManager.save();
         MutableComponent base;
         if (type == SpawnType.NONE) {
@@ -358,7 +358,7 @@ public final class WorldResetCommand {
 
     private static int setSpawnOffset(CommandContext<CommandSourceStack> ctx) {
         int blocks = IntegerArgument.getInteger(ctx, "blocks");
-        ConfigManager.config().spawnNear.offset = blocks;
+        ConfigManager.config().world.spawnNear.offset = blocks;
         ConfigManager.save();
         ctx.getSource().sendSuccess(() -> withPendingNote(ctx.getSource().getServer(), Component.literal("Spawn offset set to " + blocks + " blocks")), false);
         return 1;
@@ -366,7 +366,7 @@ public final class WorldResetCommand {
 
     private static int setRequireSurface(CommandContext<CommandSourceStack> ctx) {
         boolean value = BooleanArgument.getBool(ctx, "value");
-        ConfigManager.config().spawnNear.requireSurface = value;
+        ConfigManager.config().world.spawnNear.requireSurface = value;
         ConfigManager.save();
         ctx.getSource().sendSuccess(() -> withPendingNote(ctx.getSource().getServer(), Component.literal("Require surface set to " + value)), false);
         return 1;
@@ -381,7 +381,7 @@ public final class WorldResetCommand {
     }
 
     private static List<MinecraftPredicate> getTriggers(TriggerList listType) {
-        return listType == TriggerList.STOP ? ConfigManager.config().stopTriggers : ConfigManager.config().resetTriggers;
+        return listType == TriggerList.STOP ? ConfigManager.config().run.stopTriggers : ConfigManager.config().reset.resetTriggers;
     }
 
     private static int listTriggers(CommandContext<CommandSourceStack> ctx, TriggerList listType) {

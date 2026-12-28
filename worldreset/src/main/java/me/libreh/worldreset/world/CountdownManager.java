@@ -65,7 +65,7 @@ public class CountdownManager {
             if (!overlayHandledElsewhere.getAsBoolean()) {
                 broadcastTimer(timerComponent(secondsLeft), true);
             }
-            if (ConfigManager.config().countdownSounds) {
+            if (ConfigManager.config().reset.countdownSounds) {
                 playCountdownSound(server, secondsLeft);
             }
         }
@@ -77,7 +77,7 @@ public class CountdownManager {
     }
 
     public void broadcastRestart() {
-        if (!ConfigManager.config().restartMessage) {
+        if (!ConfigManager.config().reset.restartMessage) {
             return;
         }
         Style style = Style.EMPTY.withBold(true).withColor(ChatFormatting.GREEN);

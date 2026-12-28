@@ -26,105 +26,124 @@ public class Config {
     @SerializedName("config_version")
     public int version = ConfigManager.VERSION;
 
-    @SerializedName("pool_size")
-    public int poolSize = 1;
+    @SerializedName("world")
+    public World world = new World();
 
-    @SerializedName("throttle_pool")
-    public boolean throttlePool = true;
+    @SerializedName("pool")
+    public Pool pool = new Pool();
 
-    @SerializedName("backup_limit")
-    public int backupLimit = 10;
+    @SerializedName("backups")
+    public Backups backups = new Backups();
 
-    @SerializedName("backup_min_time")
-    public String backupMinTime = "1m";
+    @SerializedName("run")
+    public Run run = new Run();
 
-    @SerializedName("preload_distance")
-    public String preloadDistance = "4";
-
-    @SerializedName("finish_preload_before_reset")
-    public boolean finishPreloadBeforeReset = false;
-
-    @SerializedName("spoof_dimension")
-    public boolean spoofDimension = true;
-
-    @SerializedName("countdown_sounds")
-    public boolean countdownSounds = true;
-
-    @SerializedName("restart_message")
-    public boolean restartMessage = true;
-
-    @SerializedName("clear_scoreboard")
-    public boolean clearScoreboard = true;
-
-    @SerializedName("clear_teams")
-    public boolean clearTeams = false;
-
-    @SerializedName("speedrun_timer")
-    public boolean speedrunTimer = false;
-
-    @SerializedName("death_handling")
-    public DeathHandling deathHandling = DeathHandling.VANILLA;
-
-    @SerializedName("lives")
-    public int lives = 0;
-
-    @SerializedName("auto_reset")
-    public boolean autoReset = true;
-
-    @SerializedName("auto_reset_delay")
-    public int autoResetDelay = 0;
-
-    @SerializedName("game_over")
-    public GameOverScreen gameOver = new GameOverScreen();
-
-    @SerializedName("victory")
-    public VictoryScreen victory = new VictoryScreen();
-
-    @SerializedName("stop_triggers")
-    public List<MinecraftPredicate> stopTriggers = defaultStopTriggers();
-
-    @SerializedName("reset_triggers")
-    public List<MinecraftPredicate> resetTriggers = defaultResetTriggers();
-
-    private static List<MinecraftPredicate> defaultStopTriggers() {
-        List<MinecraftPredicate> list = new ArrayList<>();
-        list.add(new PortalEnterPredicate(
-            Optional.of(Identifier.parse("minecraft:end_portal")),
-            false,
-            Optional.of(Identifier.parse("minecraft:the_end")),
-            Optional.empty(),
-            Optional.empty()
-        ));
-        list.add(new AdvancementPredicate(
-            Identifier.parse("minecraft:nether/uneasy_alliance"),
-            false,
-            Optional.empty()
-        ));
-        return list;
-    }
-
-    private static List<MinecraftPredicate> defaultResetTriggers() {
-        List<MinecraftPredicate> list = new ArrayList<>();
-        EntityPredicate filter = EntityPredicate.Builder.entity()
-            .player(PlayerPredicate.Builder.player().setGameType(GameTypePredicate.of(GameType.SURVIVAL)).build())
-            .build();
-        list.add(new EntityDeathPredicate(
-            Identifier.parse("minecraft:player"),
-            1,
-            true,
-            Optional.of(BuiltinPredicates.vanillaEntityPredicate(filter))
-        ));
-        return list;
-    }
-
-    @SerializedName("seed")
-    public String seed = "random";
-
-    @SerializedName("spawn_near")
-    public SpawnNear spawnNear = new SpawnNear();
+    @SerializedName("reset")
+    public Reset reset = new Reset();
 
     @SerializedName("reset_on_load")
     public ResetOnLoad resetOnLoad = new ResetOnLoad();
+
+    public static class World {
+        @SerializedName("seed")
+        public String seed = "random";
+
+        @SerializedName("spawn_near")
+        public SpawnNear spawnNear = new SpawnNear();
+
+        @SerializedName("spoof_dimension")
+        public boolean spoofDimension = true;
+    }
+
+    public static class Pool {
+        @SerializedName("size")
+        public int size = 1;
+
+        @SerializedName("throttle")
+        public boolean throttle = true;
+
+        @SerializedName("preload_distance")
+        public String preloadDistance = "4";
+
+        @SerializedName("finish_preload_before_reset")
+        public boolean finishPreloadBeforeReset = false;
+    }
+
+    public static class Backups {
+        @SerializedName("limit")
+        public int limit = 10;
+
+        @SerializedName("min_time")
+        public String minTime = "1m";
+    }
+
+    public static class Run {
+        @SerializedName("speedrun_timer")
+        public boolean speedrunTimer = false;
+
+        @SerializedName("death_handling")
+        public DeathHandling deathHandling = DeathHandling.VANILLA;
+
+        @SerializedName("lives")
+        public int lives = 0;
+
+        @SerializedName("stop_triggers")
+        public List<MinecraftPredicate> stopTriggers = defaultStopTriggers();
+
+        @SerializedName("game_over")
+        public GameOverScreen gameOver = new GameOverScreen();
+
+        @SerializedName("victory")
+        public VictoryScreen victory = new VictoryScreen();
+
+        private static List<MinecraftPredicate> defaultStopTriggers() {
+            List<MinecraftPredicate> list = new ArrayList<>();
+            list.add(new PortalEnterPredicate(
+                Optional.of(Identifier.parse("minecraft:end_portal")),
+                false,
+                Optional.of(Identifier.parse("minecraft:the_end")),
+                Optional.empty(),
+                Optional.empty()
+            ));
+            list.add(new AdvancementPredicate(
+                Identifier.parse("minecraft:nether/uneasy_alliance"),
+                false,
+                Optional.empty()
+            ));
+            return list;
+        }
+    }
+
+    public static class Reset {
+        @SerializedName("auto_reset")
+        public boolean autoReset = true;
+
+        @SerializedName("auto_reset_delay")
+        public int autoResetDelay = 0;
+
+        @SerializedName("reset_triggers")
+        public List<MinecraftPredicate> resetTriggers = defaultResetTriggers();
+
+        @SerializedName("countdown_sounds")
+        public boolean countdownSounds = true;
+
+        @SerializedName("restart_message")
+        public boolean restartMessage = true;
+
+        private static List<MinecraftPredicate> defaultResetTriggers() {
+            List<MinecraftPredicate> list = new ArrayList<>();
+            EntityPredicate filter = EntityPredicate.Builder.entity()
+                .player(PlayerPredicate.Builder.player().setGameType(GameTypePredicate.of(GameType.SURVIVAL)).build())
+                .build();
+            list.add(new EntityDeathPredicate(
+                Identifier.parse("minecraft:player"),
+                1,
+                true,
+                Optional.of(BuiltinPredicates.vanillaEntityPredicate(filter))
+            ));
+            return list;
+        }
+    }
 
     public static class SpawnNear {
         @SerializedName("type")
@@ -230,6 +249,12 @@ public class Config {
         @SerializedName("clear_weather")
         public boolean clearWeather = true;
 
+        @SerializedName("clear_scoreboard")
+        public boolean clearScoreboard = true;
+
+        @SerializedName("clear_teams")
+        public boolean clearTeams = false;
+
         public void applyTo(ServerPlayer player) {
             PlayerResetEvents.BEFORE_PLAYER_RESET.invoker().onPlayerReset(player);
             if (effects) PlayerReset.resetEffects(player);
@@ -249,7 +274,7 @@ public class Config {
     }
 
     public float resolvePreloadDistance(MinecraftServer server) {
-        String raw = preloadDistance;
+        String raw = pool.preloadDistance;
         if (raw.endsWith("%")) {
             float pct;
             try {

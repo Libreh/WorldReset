@@ -33,7 +33,7 @@ public class TriggerTracker {
     }
 
     public void resetStopTriggers() {
-        for (MinecraftPredicate trigger : ConfigManager.config().stopTriggers) {
+        for (MinecraftPredicate trigger : ConfigManager.config().run.stopTriggers) {
             states.remove(trigger);
         }
     }
@@ -55,17 +55,17 @@ public class TriggerTracker {
     }
 
     public boolean shouldStop() {
-        return anySatisfied(ConfigManager.config().stopTriggers);
+        return anySatisfied(ConfigManager.config().run.stopTriggers);
     }
 
     public boolean shouldReset() {
-        return anySatisfied(ConfigManager.config().resetTriggers);
+        return anySatisfied(ConfigManager.config().reset.resetTriggers);
     }
 
     private boolean note(Predicate<TriggerState> event) {
         Config cfg = ConfigManager.config();
-        boolean stopAdvanced = noteAll(cfg.stopTriggers, event);
-        boolean resetAdvanced = noteAll(cfg.resetTriggers, event);
+        boolean stopAdvanced = noteAll(cfg.run.stopTriggers, event);
+        boolean resetAdvanced = noteAll(cfg.reset.resetTriggers, event);
         return stopAdvanced | resetAdvanced;
     }
 

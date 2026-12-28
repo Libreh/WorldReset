@@ -87,13 +87,13 @@ public class WorldManager implements WorldPoolHost {
         initGameWorlds(server);
         cleanupOrphanedPoolWorlds(server);
         SavedBackups.deleteUnusedCopies(server);
-        WorldBackup.setLimit(ConfigManager.config().backupLimit);
-        this.activeSeed = ConfigManager.config().seed;
-        this.activeSpawnNear = ConfigManager.config().spawnNear.copy();
+        WorldBackup.setLimit(ConfigManager.config().backups.limit);
+        this.activeSeed = ConfigManager.config().world.seed;
+        this.activeSpawnNear = ConfigManager.config().world.spawnNear.copy();
 
-        if (ConfigManager.config().poolSize > 0) {
+        if (ConfigManager.config().pool.size > 0) {
             this.worldPool = new WorldPool(server, this, taskExecutor, poolPreloader, WorldReset.MOD_ID);
-            WorldReset.LOGGER.info("World pool enabled (pool_size={})", ConfigManager.config().poolSize);
+            WorldReset.LOGGER.info("World pool enabled (size={})", ConfigManager.config().pool.size);
         }
     }
 
@@ -116,7 +116,7 @@ public class WorldManager implements WorldPoolHost {
         }
 
         Config cfg = ConfigManager.config();
-        resetManager.createGameWorlds(SeedUtil.parseSeed(cfg.seed));
+        resetManager.createGameWorlds(SeedUtil.parseSeed(cfg.world.seed));
         resetManager.initializeWorldSpawn(cfg);
     }
 
@@ -205,7 +205,7 @@ public class WorldManager implements WorldPoolHost {
     }
 
     private static boolean takeWorld(WorldPool pool) {
-        return pool.isReady() || !ConfigManager.config().finishPreloadBeforeReset
+        return pool.isReady() || !ConfigManager.config().pool.finishPreloadBeforeReset
             && pool.isPreloadedAround(LANDING_RADIUS) && pool.finalizePendingEarly();
     }
 
@@ -262,7 +262,7 @@ public class WorldManager implements WorldPoolHost {
         }
         return Component.literal("Next world isn't ready yet, reset queued")
                 .append(CommonComponents.NEW_LINE)
-                .append(Component.literal("Consider increasing pool_size in the config"))
+                .append(Component.literal("Consider increasing the pool size in the config"))
             .withStyle(ChatFormatting.YELLOW);
     }
 
@@ -302,7 +302,7 @@ public class WorldManager implements WorldPoolHost {
     }
 
     private static long resolveSeed(String seed) {
-        return SeedUtil.parseSeed(seed.isEmpty() ? ConfigManager.config().seed : seed);
+        return SeedUtil.parseSeed(seed.isEmpty() ? ConfigManager.config().world.seed : seed);
     }
 
     private void performReset(String seed, @Nullable WorldPool source) {
@@ -321,12 +321,12 @@ public class WorldManager implements WorldPoolHost {
 
     public boolean hasPendingChanges() {
         Config cfg = ConfigManager.config();
-        return !activeSeed.equals(cfg.seed) || !activeSpawnNear.equals(cfg.spawnNear);
+        return !activeSeed.equals(cfg.world.seed) || !activeSpawnNear.equals(cfg.world.spawnNear);
     }
 
     private void commitPendingChanges() {
         Config cfg = ConfigManager.config();
-        WorldReset.LOGGER.info("Committing pending config changes (seed: '{}' -> '{}')", activeSeed, cfg.seed);
+        WorldReset.LOGGER.info("Committing pending config changes (seed: '{}' -> '{}')", activeSeed, cfg.world.seed);
         syncActiveConfig(cfg);
         if (worldPool != null) {
             worldPool.cleanup();
@@ -334,8 +334,8 @@ public class WorldManager implements WorldPoolHost {
     }
 
     private void syncActiveConfig(Config cfg) {
-        activeSeed = cfg.seed;
-        activeSpawnNear = cfg.spawnNear.copy();
+        activeSeed = cfg.world.seed;
+        activeSpawnNear = cfg.world.spawnNear.copy();
     }
 
     public boolean shouldStop() {
@@ -412,7 +412,7 @@ public class WorldManager implements WorldPoolHost {
     }
 
     private boolean runOwnsActionBar() {
-        return ConfigManager.config().speedrunTimer || runManager.autoResetCountdown() != null;
+        return ConfigManager.config().run.speedrunTimer || runManager.autoResetCountdown() != null;
     }
 
     public void setCountdownTimer(long seconds) {
@@ -439,13 +439,13 @@ public class WorldManager implements WorldPoolHost {
     }
 
     public void onConfigReload() {
-        WorldBackup.setLimit(ConfigManager.config().backupLimit);
+        WorldBackup.setLimit(ConfigManager.config().backups.limit);
         triggers.reset();
-        int poolSize = ConfigManager.config().poolSize;
+        int poolSize = ConfigManager.config().pool.size;
         if (poolSize > 0 && worldPool == null) {
             syncActiveConfig(ConfigManager.config());
             worldPool = new WorldPool(server, this, taskExecutor, poolPreloader, WorldReset.MOD_ID);
-            WorldReset.LOGGER.info("World pool enabled (pool_size={})", poolSize);
+            WorldReset.LOGGER.info("World pool enabled (size={})", poolSize);
         } else if (poolSize <= 0 && worldPool != null) {
             worldPool.cleanup();
             worldPool = null;
@@ -455,12 +455,12 @@ public class WorldManager implements WorldPoolHost {
 
     @Override
     public int maxPoolSize() {
-        return ConfigManager.config().poolSize;
+        return ConfigManager.config().pool.size;
     }
 
     @Override
     public boolean throttlePool() {
-        return ConfigManager.config().throttlePool && !waitingForPool() && runManager.isRunning()
+        return ConfigManager.config().pool.throttle && !waitingForPool() && runManager.isRunning()
             && server.getPlayerList().getPlayers().stream().anyMatch(player -> activeWorlds.isManaged(player.level()));
     }
 

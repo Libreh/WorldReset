@@ -49,105 +49,115 @@ Restoring works like a reset: players are moved to the restored world's spawn, `
 ```json5
 {
   // Don't touch!
-  "config_version": 11,
-  // Number of worlds kept preloaded for instant resets. If 0, each world is built once a reset is asked for
-  "pool_size": 1,
-  // Generate pooled worlds on fewer threads while someone is playing, so the current world stays smooth.
-  // The next world takes longer to be ready; a queued reset lifts it
-  "throttle_pool": true,
-  // How many past resets to keep in <world>/backups, each with all three dimensions. The oldest are deleted
-  // first (0 disables backups)
-  "backup_limit": 10,
-  // Runs shorter than this are deleted instead of backed up (e.g. "90s", "5m"; "0s" backs up every run)
-  "backup_min_time": "1m",
-  // Chunk radius to preload per world (number, or percentage of view distance e.g. "50%")
-  "preload_distance": "4",
-  // Make a queued reset wait until all of that terrain is loaded. If false it goes ahead once the area around
-  // spawn is loaded, and players may see terrain loading in further out
-  "finish_preload_before_reset": false,
-  // Spoofs custom worldreset:dimension id to show vanilla minecraft:dimension id
-  // This is useful for compatibility with shaders which rely on vanilla dimensions ids
-  // If enabled players are teleported to worldreset:lobby to avoid chunks bleeding into eachother
-  // If disabled players are immediately teleported to next pooled world which is slightly faster
-  "spoof_dimension": true,
-  // Enable timer countdown sounds
-  "countdown_sounds": true,
-  // Enable restart chat message
-  "restart_message": true,
-  // Remove every scoreboard objective on reset (includes objectives owned by datapacks and other mods)
-  "clear_scoreboard": true,
-  // Remove every team on reset, along with their members, colors and options
-  "clear_teams": false,
-  // Show a speedrun timer on the action bar. It starts once any player moves or looks around after a reset
-  // and stops on a stop trigger. The time is always tracked for placeholders, this only toggles the display
-  "speedrun_timer": false,
-  // "vanilla": normal death screen and respawn
-  // "spectator": no death screen, the player drops their items and spectates until the next reset
-  "death_handling": "vanilla",
-  // Shared lives per run, every player death uses one and the run ends as game over at 0 (0 disables lives)
-  "lives": 0,
-  // Reset automatically once a run ends; if false, players wait until someone runs /worldreset start
-  "auto_reset": true,
-  // Seconds to count down before the automatic reset (0 resets immediately)
-  "auto_reset_delay": 0,
-  // Shown when a reset trigger fires or lives run out. Title and subtitle support Placeholder API
-  // placeholders and Text Placeholder formatting (e.g. "<red><bold>")
-  "game_over": {
-    "enabled": false,
-    "title": "<red><bold>Game Over!",
-    "subtitle": "%worldreset:final_time%",
-    // Switch every player in the game worlds to spectator
-    "spectator": true
-  },
-  // When enabled, a stop trigger ends the run as a victory instead of only stopping the timers
-  "victory": {
-    "enabled": false,
-    "title": "<gold><bold>Victory!",
-    "subtitle": "%worldreset:final_time%",
-    "spectator": false
-  },
-  // Triggers that stop the countdown timer early
-  "stop_triggers": [
-    {
-      "type": "worldreset:portal_enter",
-      "block": "minecraft:end_portal",
-      "from": "minecraft:the_end",
-      "require_all_players": false
+  "config_version": 12,
+  // The worlds a reset creates
+  "world": {
+    // Supports long, string, or "random" seed
+    "seed": "random",
+    // Configure spawn location
+    "spawn_near": {
+      // Type of spawn: "none", "structure", or "biome"
+      "type": "none",
+      // Target structure or biome (e.g. "minecraft:stronghold", "minecraft:plains")
+      "target": "",
+      // Block offset from the target location
+      "offset": 0,
+      // Whether to require a surface block for spawning
+      "require_surface": false
     },
-    {
-      "type": "worldreset:advancement",
-      "advancement": "minecraft:nether/uneasy_alliance",
-      "require_all_players": false
+    // Spoofs custom worldreset:dimension id to show vanilla minecraft:dimension id
+    // This is useful for compatibility with shaders which rely on vanilla dimensions ids
+    // If enabled players are teleported to worldreset:lobby to avoid chunks bleeding into eachother
+    // If disabled players are immediately teleported to next pooled world which is slightly faster
+    "spoof_dimension": true
+  },
+  // Worlds generated ahead of time, so a reset is instant
+  "pool": {
+    // Number of worlds kept preloaded for instant resets. If 0, each world is built once a reset is asked for
+    "size": 1,
+    // Generate pooled worlds on fewer threads while someone is playing, so the current world stays smooth.
+    // The next world takes longer to be ready; a queued reset lifts it
+    "throttle": true,
+    // Chunk radius to preload per world (number, or percentage of view distance e.g. "50%")
+    "preload_distance": "4",
+    // Make a queued reset wait until all of that terrain is loaded. If false it goes ahead once the area around
+    // spawn is loaded, and players may see terrain loading in further out
+    "finish_preload_before_reset": false
+  },
+  // Copies of past worlds in <world>/backups
+  "backups": {
+    // How many past resets to keep in <world>/backups, each with all three dimensions. The oldest are deleted
+    // first (0 disables backups)
+    "limit": 10,
+    // Runs shorter than this are deleted instead of backed up (e.g. "90s", "5m"; "0s" backs up every run)
+    "min_time": "1m"
+  },
+  // What happens during a run and how it ends
+  "run": {
+    // Show a speedrun timer on the action bar. It starts once any player moves or looks around after a reset
+    // and stops on a stop trigger. The time is always tracked for placeholders, this only toggles the display
+    "speedrun_timer": false,
+    // "vanilla": normal death screen and respawn
+    // "spectator": no death screen, the player drops their items and spectates until the next reset
+    "death_handling": "vanilla",
+    // Shared lives per run, every player death uses one and the run ends as game over at 0 (0 disables lives)
+    "lives": 0,
+    // Triggers that stop the countdown timer early
+    "stop_triggers": [
+      {
+        "type": "worldreset:portal_enter",
+        "block": "minecraft:end_portal",
+        "from": "minecraft:the_end",
+        "require_all_players": false
+      },
+      {
+        "type": "worldreset:advancement",
+        "advancement": "minecraft:nether/uneasy_alliance",
+        "require_all_players": false
+      }
+    ],
+    // Shown when a reset trigger fires or lives run out. Title and subtitle support Placeholder API
+    // placeholders and Text Placeholder formatting (e.g. "<red><bold>")
+    "game_over": {
+      "enabled": false,
+      "title": "<red><bold>Game Over!",
+      "subtitle": "%worldreset:final_time%",
+      // Switch every player in the game worlds to spectator
+      "spectator": true
+    },
+    // When enabled, a stop trigger ends the run as a victory instead of only stopping the timers
+    "victory": {
+      "enabled": false,
+      "title": "<gold><bold>Victory!",
+      "subtitle": "%worldreset:final_time%",
+      "spectator": false
     }
-  ],
-  // Triggers that immediately reset the world
-  "reset_triggers": [
-    {
-      "type": "worldreset:entity_death",
-      "entity": "minecraft:player",
-      "filter": {
-        "type": "entity",
-        "value": {
-          "type_specific": {
-            "type": "player",
-            "gamemode": ["survival"]
+  },
+  // When the next reset happens
+  "reset": {
+    // Reset automatically once a run ends; if false, players wait until someone runs /worldreset start
+    "auto_reset": true,
+    // Seconds to count down before the automatic reset (0 resets immediately)
+    "auto_reset_delay": 0,
+    // Triggers that immediately reset the world
+    "reset_triggers": [
+      {
+        "type": "worldreset:entity_death",
+        "entity": "minecraft:player",
+        "filter": {
+          "type": "entity",
+          "value": {
+            "minecraft:type_specific/player": {
+              "gamemode": ["survival"]
+            }
           }
         }
       }
-    }
-  ],
-  // Supports long, string, or "random" seed
-  "seed": "random",
-  // Configure spawn location
-  "spawn_near": {
-    // Type of spawn: "none", "structure", or "biome"
-    "type": "none",
-    // Target structure or biome (e.g. "minecraft:stronghold", "minecraft:plains")
-    "target": "",
-    // Block offset from the target location
-    "offset": 0,
-    // Whether to require a surface block for spawning
-    "require_surface": false
+    ],
+    // Enable timer countdown sounds
+    "countdown_sounds": true,
+    // Enable restart chat message
+    "restart_message": true
   },
   // Reset player state on world reset
   "reset_on_load": {
@@ -174,7 +184,11 @@ Restoring works like a reset: players are moved to the restored world's spawn, `
     // Set time of day in game ticks (0-24000, -1 to disable)
     "time_of_day": 1000,
     // Reset weather to clear
-    "clear_weather": true
+    "clear_weather": true,
+    // Remove every scoreboard objective on reset (includes objectives owned by datapacks and other mods)
+    "clear_scoreboard": true,
+    // Remove every team on reset, along with their members, colors and options
+    "clear_teams": false
   }
 }
 ```

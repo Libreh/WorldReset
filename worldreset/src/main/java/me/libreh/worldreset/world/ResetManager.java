@@ -56,7 +56,7 @@ public class ResetManager {
         PooledWorlds pooled = pool != null && pool.isReady() ? pool.claim() : null;
         if (pooled != null) {
             try {
-                if (cfg.spoofDimension) {
+                if (cfg.world.spoofDimension) {
                     resetWithPoolViaLobby(cfg, pool, pooled);
                 } else {
                     resetWithPoolDirect(cfg, pool, pooled);
@@ -70,7 +70,7 @@ public class ResetManager {
     }
 
     public static boolean isSeedOverride(Config cfg, String seed) {
-        return !seed.isEmpty() && !seed.equals(cfg.seed);
+        return !seed.isEmpty() && !seed.equals(cfg.world.seed);
     }
 
     private void resetWithPoolDirect(Config cfg, WorldPool pool, PooledWorlds pooled) {
@@ -106,7 +106,7 @@ public class ResetManager {
         createGameWorlds(seed);
         retiringWorlds.add(live.backup(), live.all());
         tickKeepAlive();
-        BlockPos customSpawn = SpawnSearch.findSpawn(activeWorlds.overworld(), cfg.spawnNear, server);
+        BlockPos customSpawn = SpawnSearch.findSpawn(activeWorlds.overworld(), cfg.world.spawnNear, server);
 
         postReset(cfg, customSpawn, true);
     }
@@ -123,13 +123,13 @@ public class ResetManager {
 
     private LiveWorlds beginReset(Config cfg) {
         tickKeepAlive();
-        boolean backup = activeWorlds.ageSeconds() >= TimeUtil.parseDuration(cfg.backupMinTime);
+        boolean backup = activeWorlds.ageSeconds() >= TimeUtil.parseDuration(cfg.backups.minTime);
         LiveWorlds live = new LiveWorlds(activeWorlds.overworld(), activeWorlds.nether(), activeWorlds.end(), backup);
         if (backup && WorldBackup.enabled()) {
             SavedBackups.writeInfo(server, live.overworld(), new SavedBackups.RunInfo(live.overworld().getSeed(),
                 live.overworld().getRespawnData().pos(), activeWorlds.startedAtMillis(), System.currentTimeMillis()));
         }
-        ResetCleanup.clear(server, cfg.clearScoreboard, cfg.clearTeams, live.overworld(), live.nether(), live.end());
+        ResetCleanup.clear(server, cfg.resetOnLoad.clearScoreboard, cfg.resetOnLoad.clearTeams, live.overworld(), live.nether(), live.end());
         return live;
     }
 
@@ -178,7 +178,7 @@ public class ResetManager {
     }
 
     public void initializeWorldSpawn(Config cfg) {
-        BlockPos customSpawn = SpawnSearch.findSpawn(activeWorlds.overworld(), cfg.spawnNear, server);
+        BlockPos customSpawn = SpawnSearch.findSpawn(activeWorlds.overworld(), cfg.world.spawnNear, server);
         setWorldSpawn(customSpawn);
     }
 
@@ -230,7 +230,7 @@ public class ResetManager {
 
     private void placePlayer(ServerPlayer player) {
         var gameOverworld = activeWorlds.overworld();
-        if (placementSpawn != null && placementCfg.spawnNear.type != SpawnType.NONE) {
+        if (placementSpawn != null && placementCfg.world.spawnNear.type != SpawnType.NONE) {
             player.teleportTo(gameOverworld,
                 placementSpawn.getX() + 0.5, placementSpawn.getY(), placementSpawn.getZ() + 0.5,
                 Set.of(), 0.0F, 0.0F, true);

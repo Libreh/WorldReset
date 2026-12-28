@@ -73,8 +73,8 @@ public class RunManager {
         if (!isRunning() || !activeWorlds.isManaged(player.level())) return;
         deaths++;
         Config cfg = ConfigManager.config();
-        boolean outOfLives = cfg.lives > 0 && deaths >= cfg.lives;
-        boolean everyoneOut = cfg.deathHandling == DeathHandling.SPECTATOR
+        boolean outOfLives = cfg.run.lives > 0 && deaths >= cfg.run.lives;
+        boolean everyoneOut = cfg.run.deathHandling == DeathHandling.SPECTATOR
             && runners().stream().allMatch(runner -> runner == player);
         if (outOfLives || everyoneOut) {
             pendingEnd = Result.GAME_OVER;
@@ -84,7 +84,7 @@ public class RunManager {
     public void onStopTriggered() {
         if (!isRunning()) return;
         timer.stop();
-        if (ConfigManager.config().victory.enabled) {
+        if (ConfigManager.config().run.victory.enabled) {
             end(Result.VICTORY);
         }
     }
@@ -96,17 +96,17 @@ public class RunManager {
         timer.stop();
 
         Config cfg = ConfigManager.config();
-        Config.RunEndScreen screen = result == Result.GAME_OVER ? cfg.gameOver : cfg.victory;
+        Config.RunEndScreen screen = result == Result.GAME_OVER ? cfg.run.gameOver : cfg.run.victory;
         if (screen.enabled) {
             showEndScreen(screen, result);
         }
 
-        if (!cfg.autoReset) {
+        if (!cfg.reset.autoReset) {
             broadcastStartPrompt();
-        } else if (cfg.autoResetDelay <= 0) {
+        } else if (cfg.reset.autoResetDelay <= 0) {
             resetAction.run();
         } else {
-            resetAtTick = server.getTickCount() + cfg.autoResetDelay * TICKS_PER_SECOND;
+            resetAtTick = server.getTickCount() + cfg.reset.autoResetDelay * TICKS_PER_SECOND;
             lastCountdownSecond = -1;
         }
     }
@@ -141,7 +141,7 @@ public class RunManager {
         int secondsLeft = autoResetSecondsLeft();
         if (secondsLeft != lastCountdownSecond) {
             lastCountdownSecond = secondsLeft;
-            if (ConfigManager.config().countdownSounds) {
+            if (ConfigManager.config().reset.countdownSounds) {
                 CountdownManager.playCountdownSound(server, secondsLeft);
             }
         }
@@ -153,7 +153,7 @@ public class RunManager {
     }
 
     private void updateActionBar() {
-        boolean showTimer = ConfigManager.config().speedrunTimer;
+        boolean showTimer = ConfigManager.config().run.speedrunTimer;
         MutableComponent line = Component.empty();
         if (showTimer) {
             line.append(Component.literal(timer.formatted()).withStyle(ChatFormatting.WHITE));

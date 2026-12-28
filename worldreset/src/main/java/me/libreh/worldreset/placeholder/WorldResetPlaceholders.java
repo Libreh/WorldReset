@@ -24,8 +24,8 @@ public final class WorldResetPlaceholders {
         register("time", run -> run.timer().formatted());
         register("final_time", run -> run.timer().state() == SpeedrunTimer.State.STOPPED ? run.timer().formatted() : "");
         register("deaths", run -> String.valueOf(run.deaths()));
-        register("lives", run -> livesOrEmpty(ConfigManager.config().lives));
-        register("lives_left", run -> livesOrEmpty(Math.max(0, ConfigManager.config().lives - run.deaths())));
+        register("lives", run -> livesOrEmpty(ConfigManager.config().run.lives));
+        register("lives_left", run -> livesOrEmpty(Math.max(0, ConfigManager.config().run.lives - run.deaths())));
         register("state", RunManager::stateName);
         Placeholders.registerServer(id("countdown"), (ctx, arg) -> {
             WorldManager worlds = WorldReset.worlds(ctx.server());
@@ -40,7 +40,7 @@ public final class WorldResetPlaceholders {
     }
 
     private static String livesOrEmpty(int value) {
-        return ConfigManager.config().lives > 0 ? String.valueOf(value) : "";
+        return ConfigManager.config().run.lives > 0 ? String.valueOf(value) : "";
     }
 
     private static void register(String name, Function<RunManager, String> getter) {

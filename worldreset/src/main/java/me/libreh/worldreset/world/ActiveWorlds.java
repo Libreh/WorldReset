@@ -51,7 +51,7 @@ public final class ActiveWorlds {
         this.overworld = overworld;
         this.nether = nether;
         this.end = end;
-        if (ConfigManager.config().spoofDimension) {
+        if (ConfigManager.config().world.spoofDimension) {
             LevelUtilsKt.setSpoofedDimension(overworld, Level.OVERWORLD);
             LevelUtilsKt.setSpoofedDimension(nether, Level.NETHER);
             LevelUtilsKt.setSpoofedDimension(end, Level.END);

@@ -83,6 +83,6 @@ final class BackgroundBuild implements WorldPoolHost {
 
     @Override
     public CompletableFuture<@Nullable BlockPos> findSpawn(ServerLevel overworld) {
-        return SpawnSearch.findSpawnAsync(overworld, ConfigManager.config().spawnNear.copy(), server, taskExecutor);
+        return SpawnSearch.findSpawnAsync(overworld, ConfigManager.config().world.spawnNear.copy(), server, taskExecutor);
     }
 }

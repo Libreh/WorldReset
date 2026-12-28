@@ -23,7 +23,7 @@ public class ServerPlayerSpectatorDeathMixin {
     @Inject(method = "die", at = @At("HEAD"), cancellable = true)
     private void worldreset$spectatorDeath(DamageSource source, CallbackInfo ci) {
         ServerPlayer self = (ServerPlayer) (Object) this;
-        if (ConfigManager.config().deathHandling != DeathHandling.SPECTATOR || self.isSpectator()) return;
+        if (ConfigManager.config().run.deathHandling != DeathHandling.SPECTATOR || self.isSpectator()) return;
         var worlds = WorldReset.worlds(self.level().getServer());
         if (worlds == null || !worlds.isManagedWorld(self.level()) || !worlds.run().isRunning()) return;
         ci.cancel();
