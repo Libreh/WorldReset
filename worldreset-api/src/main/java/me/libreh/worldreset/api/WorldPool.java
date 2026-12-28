@@ -397,7 +397,7 @@ public class WorldPool {
     private void deletePooledLevels(CustomLevel... levels) {
         for (CustomLevel level : levels) {
             poolExecutor.forget(level.dimension());
-            WorldDeletion.deleteDimensionAsync(server, level);
+            WorldDeletion.discardDimensionAsync(server, level);
         }
     }
 }

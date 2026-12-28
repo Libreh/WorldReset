@@ -75,14 +75,7 @@ public class WorldDeletion {
             deleteQuietly(dimPath.resolve("data").resolve("minecraft"));
         }
 
-        Path mapsDir = storage.getLevelPath(LevelResource.DATA).resolve("minecraft").resolve("maps");
-        if (Files.isDirectory(mapsDir)) {
-            try (var entries = Files.list(mapsDir)) {
-                entries.forEach(WorldDeletion::deleteQuietly);
-            } catch (IOException e) {
-                LOGGER.error("Failed to list map data dir {}", mapsDir, e);
-            }
-        }
+        clearMaps(server);
 
         if (!toDeleteAsync.isEmpty()) {
             CompletableFuture.runAsync(() -> {
@@ -97,7 +90,46 @@ public class WorldDeletion {
         }
     }
 
+    public static void clearMaps(MinecraftServer server) {
+        var storage = ((MinecraftServerAccessor) server).getStorageSource();
+        Path mapsDir = storage.getLevelPath(LevelResource.DATA).resolve("minecraft").resolve("maps");
+        if (Files.isDirectory(mapsDir)) {
+            try (var entries = Files.list(mapsDir)) {
+                entries.forEach(WorldDeletion::deleteQuietly);
+            } catch (IOException e) {
+                LOGGER.error("Failed to list map data dir {}", mapsDir, e);
+            }
+        }
+    }
+
+    public static void discardDimensionAsync(MinecraftServer server, CustomLevel level) {
+        closeAndDelete(server, level, false);
+    }
+
+    static void closeAndDelete(MinecraftServer server, CustomLevel level, boolean backup) {
+        Path directory = ((MinecraftServerAccessor) server).getStorageSource().getDimensionPath(level.dimension());
+        boolean skipSave = ResetFlags.skipCloseSave.get();
+        boolean skipFlush = ResetFlags.skipChunkIoFlush;
+        if (backup) ResetFlags.unsyncedWorlds.add(directory);
+        try {
+            if (backup) {
+                ResetFlags.setSkipCloseSave(false);
+                level.save(null, true, false);
+            }
+            ResetFlags.setSkipCloseSave(true);
+            deleteDimensionAsync(server, level, backup);
+        } finally {
+            ResetFlags.skipCloseSave.set(skipSave);
+            ResetFlags.skipChunkIoFlush = skipFlush;
+            ResetFlags.unsyncedWorlds.remove(directory);
+        }
+    }
+
     public static void deleteDimensionAsync(MinecraftServer server, CustomLevel level) {
+        deleteDimensionAsync(server, level, true);
+    }
+
+    private static void deleteDimensionAsync(MinecraftServer server, CustomLevel level, boolean backup) {
         var accessor = (MinecraftServerAccessor) server;
         ResourceKey<Level> dimension = level.dimension();
         Path directory = accessor.getStorageSource().getDimensionPath(dimension);
@@ -117,7 +149,7 @@ public class WorldDeletion {
             LOGGER.error("Failed to close level {} before async delete", dimension.identifier(), e);
         }
 
-        if (WorldBackup.retain(server, directory, dimension.identifier().getPath())) {
+        if (backup && WorldBackup.retain(server, directory, dimension.identifier().getPath())) {
             return;
         }
 

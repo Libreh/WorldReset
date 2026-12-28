@@ -5,11 +5,13 @@ import me.libreh.worldreset.api.LobbyWorld;
 import me.libreh.worldreset.api.ServerTaskExecutor;
 import me.libreh.worldreset.api.WorldBackup;
 import me.libreh.worldreset.api.WorldDeletion;
+import me.libreh.worldreset.api.RetiringWorlds;
 import me.libreh.worldreset.api.WorldPool;
 import me.libreh.worldreset.api.WorldPoolHost;
 import me.libreh.worldreset.api.WorldPreloader;
 import me.libreh.worldreset.config.Config;
 import me.libreh.worldreset.config.ConfigManager;
+import me.libreh.worldreset.util.ClientLoadTracker;
 import me.libreh.worldreset.util.SeedUtil;
 import net.casual.arcade.dimensions.ArcadeDimensions;
 import net.casual.arcade.dimensions.level.CustomLevel;
@@ -40,6 +42,7 @@ public class WorldManager implements WorldPoolHost {
     private final PlayerManager playerManager;
     private final PlayerResetState playerResetState;
     private final ActiveWorlds activeWorlds;
+    private final RetiringWorlds retiringWorlds;
     private final ResetManager resetManager;
     private final RunManager runManager;
     private boolean resetting;
@@ -65,8 +68,9 @@ public class WorldManager implements WorldPoolHost {
         this.activeWorlds = new ActiveWorlds(server);
         this.poolPreloader = new WorldPreloader(server);
         this.runManager = new RunManager(server, activeWorlds, countdownManager, () -> resetWorlds(""));
+        this.retiringWorlds = new RetiringWorlds(server, player -> playerManager.moveOutOfRetiredWorld(player, activeWorlds.overworld()));
         this.resetManager = new ResetManager(
-            server, activeWorlds, this::getWorldPool, playerManager, playerResetState, triggers, runManager
+            server, activeWorlds, this::getWorldPool, playerManager, playerResetState, triggers, runManager, retiringWorlds
         );
         lobbyWorld.prepareLobbyFiles(server);
         initGameWorlds(server);
@@ -94,9 +98,9 @@ public class WorldManager implements WorldPoolHost {
             }
             WorldReset.LOGGER.warn("Saved active worlds state missing or invalid, creating fresh game worlds");
             ActiveWorldsState.clear(server);
-            if (overworld != null) WorldDeletion.deleteDimensionAsync(server, overworld);
-            if (nether != null) WorldDeletion.deleteDimensionAsync(server, nether);
-            if (end != null) WorldDeletion.deleteDimensionAsync(server, end);
+            if (overworld != null) WorldDeletion.discardDimensionAsync(server, overworld);
+            if (nether != null) WorldDeletion.discardDimensionAsync(server, nether);
+            if (end != null) WorldDeletion.discardDimensionAsync(server, end);
         }
 
         Config cfg = ConfigManager.config();
@@ -122,7 +126,7 @@ public class WorldManager implements WorldPoolHost {
             if (!key.identifier().getNamespace().equals(WorldReset.MOD_ID)) continue;
             if (keep.contains(key)) continue;
             WorldReset.LOGGER.info("Cleaning up orphaned pool world: {}", key.identifier());
-            WorldDeletion.deleteDimensionAsync(server, custom);
+            WorldDeletion.discardDimensionAsync(server, custom);
         }
     }
 
@@ -131,6 +135,7 @@ public class WorldManager implements WorldPoolHost {
             worldPool.tick();
         }
         resetManager.tick();
+        if (!ClientLoadTracker.anyLoading()) retiringWorlds.tick();
         drainQueuedReset();
         evaluateTriggers();
         runManager.tick();
@@ -153,6 +158,7 @@ public class WorldManager implements WorldPoolHost {
         if (worldPool != null) {
             worldPool.cleanup();
         }
+        retiringWorlds.closeAll();
     }
 
     private void drainQueuedReset() {

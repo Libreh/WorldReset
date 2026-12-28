@@ -52,7 +52,7 @@ public final class WorldBackup {
         try {
             Path batch = currentBatch;
             if (batch == null) {
-                batch = backupRoot(server).resolve(LocalDateTime.now().format(STAMP));
+                batch = newBatch(server);
                 Files.createDirectories(batch);
                 currentBatch = batch;
                 prune(server);
@@ -65,6 +65,15 @@ public final class WorldBackup {
             LOGGER.error("Failed to back up {}, falling back to deletion", source, e);
             return false;
         }
+    }
+
+    private static Path newBatch(MinecraftServer server) {
+        String stamp = LocalDateTime.now().format(STAMP);
+        Path batch = backupRoot(server).resolve(stamp);
+        for (int i = 2; Files.exists(batch); i++) {
+            batch = backupRoot(server).resolve(stamp + "_" + i);
+        }
+        return batch;
     }
 
     private static void prune(MinecraftServer server) {

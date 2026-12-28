@@ -35,6 +35,7 @@ public class ResetManager {
     private final PlayerResetState playerResetState;
     private final TriggerTracker triggers;
     private final RunManager runManager;
+    private final RetiringWorlds retiringWorlds;
 
     private final Set<UUID> awaitingPlacement = new HashSet<>();
     private Config placementCfg;
@@ -43,7 +44,7 @@ public class ResetManager {
     public ResetManager(
         MinecraftServer server, ActiveWorlds activeWorlds, Supplier<WorldPool> worldPoolSupplier,
         PlayerManager playerManager, PlayerResetState playerResetState, TriggerTracker triggers,
-        RunManager runManager
+        RunManager runManager, RetiringWorlds retiringWorlds
     ) {
         this.server = server;
         this.activeWorlds = activeWorlds;
@@ -52,6 +53,7 @@ public class ResetManager {
         this.playerResetState = playerResetState;
         this.triggers = triggers;
         this.runManager = runManager;
+        this.retiringWorlds = retiringWorlds;
     }
 
     public void resetWorlds(Config cfg, String seed) {
@@ -82,6 +84,7 @@ public class ResetManager {
         LiveWorlds live = beginReset(cfg);
 
         adoptPooledWorlds(pool, pooled);
+        retiringWorlds.add(live.all());
 
         ServerLevel gameOverworld = activeWorlds.overworld();
         BlockPos spawn = pooled.spawn() != null ? pooled.spawn() : SpawnFinder.findSpawn(gameOverworld);
@@ -90,19 +93,14 @@ public class ResetManager {
         }
 
         postReset(cfg, pooled.spawn());
-
-        tickKeepAlive();
-        withSkipCloseSave(() -> deleteOldWorlds(live));
     }
 
     private void resetWithPoolViaLobby(Config cfg, WorldPool pool, PooledWorlds pooled) {
         movePlayersToLobby();
         LiveWorlds live = beginReset(cfg);
 
-        withSkipCloseSave(() -> {
-            deleteOldWorlds(live);
-            adoptPooledWorlds(pool, pooled);
-        });
+        adoptPooledWorlds(pool, pooled);
+        retiringWorlds.add(live.all());
 
         postReset(cfg, pooled.spawn());
     }
@@ -111,16 +109,16 @@ public class ResetManager {
         movePlayersToLobby();
         LiveWorlds live = beginReset(cfg);
 
-        WorldDeletion.resetWorldChunks(server, live.overworld(), live.nether(), live.end());
-        tickKeepAlive();
+        WorldDeletion.clearMaps(server);
         createGameWorlds(seed);
+        retiringWorlds.add(live.all());
+        tickKeepAlive();
         BlockPos customSpawn = SpawnSearch.findSpawn(activeWorlds.overworld(), cfg.spawnNear, server);
 
         postReset(cfg, customSpawn);
     }
 
     private LiveWorlds beginReset(Config cfg) {
-        WorldBackup.beginBatch();
         tickKeepAlive();
         saveWorldData();
         LiveWorlds live = new LiveWorlds(activeWorlds.overworld(), activeWorlds.nether(), activeWorlds.end());
@@ -133,6 +131,7 @@ public class ResetManager {
         for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
             playerManager.preparePlayerForReset(player, dead.contains(player));
         }
+        ServerTasks.drainQueue(server);
     }
 
     private List<ServerPlayer> playersNeedingRespawn() {
@@ -145,25 +144,9 @@ public class ResetManager {
         WorldReset.LOGGER.info("Adopted pooled worlds (seed={})", pooled.seed());
     }
 
-    private void deleteOldWorlds(LiveWorlds live) {
-        for (CustomLevel level : live.all()) {
-            WorldDeletion.deleteDimensionAsync(server, level);
-        }
-        ServerTasks.drainQueue(server);
-    }
-
-    private void withSkipCloseSave(Runnable action) {
-        ResetFlags.setSkipCloseSave(true);
-        try {
-            action.run();
-        } finally {
-            ResetFlags.setSkipCloseSave(false);
-        }
-    }
-
     private record LiveWorlds(CustomLevel overworld, CustomLevel nether, CustomLevel end) {
-        List<CustomLevel> all() {
-            return List.of(overworld, nether, end);
+        CustomLevel[] all() {
+            return new CustomLevel[]{overworld, nether, end};
         }
     }
 

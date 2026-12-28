@@ -92,6 +92,14 @@ public class PlayerManager {
         return connection.player;
     }
 
+    public void moveOutOfRetiredWorld(ServerPlayer player, ServerLevel overworld) {
+        if (needsRespawn(player)) {
+            respawnInto(player, overworld, overworld.getRespawnData().pos());
+        } else {
+            teleportToOverworldSpawn(player, overworld);
+        }
+    }
+
     private static void performRespawn(ServerPlayer player) {
         if (!player.wonGame && player.getHealth() > 0.0F) {
             player.setHealth(0.0F);
