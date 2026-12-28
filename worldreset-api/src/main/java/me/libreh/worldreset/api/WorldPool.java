@@ -286,6 +286,10 @@ public class WorldPool {
         LOGGER.info("WorldPool: world ready (seed={}), pool size={}", pooled.seed(), readyPool.size());
     }
 
+    public boolean isPreloadedAround(int radius) {
+        return state == PoolState.PRELOADING && preloader.isLoadedAround(radius);
+    }
+
     public boolean finalizePendingEarly() {
         if (state != PoolState.PRELOADING || pendingLevels == null) return false;
         int loaded = preloader.getLoadedChunkCount();

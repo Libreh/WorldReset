@@ -254,6 +254,7 @@ public class ResetManager {
         }
         placementCfg.resetOnLoad.applyTo(player);
         player.connection.send(new ClientboundClearTitlesPacket(false));
+        player.connection.chunkSender.sendNextChunks(player);
     }
 
     private void setTimeOfDay(Config cfg) {

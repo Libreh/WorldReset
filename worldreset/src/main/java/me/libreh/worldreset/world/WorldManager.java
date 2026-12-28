@@ -37,6 +37,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
 public class WorldManager implements WorldPoolHost {
+    private static final int LANDING_RADIUS = 2;
+
     private final MinecraftServer server;
     private final ServerTaskExecutor taskExecutor;
     private final TriggerTracker triggers;
@@ -179,7 +181,8 @@ public class WorldManager implements WorldPoolHost {
 
     private boolean takePoolWorld() {
         return worldPool.isReady()
-            || !ConfigManager.config().finishPreloadBeforeReset && worldPool.finalizePendingEarly();
+            || !ConfigManager.config().finishPreloadBeforeReset
+            && worldPool.isPreloadedAround(LANDING_RADIUS) && worldPool.finalizePendingEarly();
     }
 
     public boolean restoreBackup(SavedBackups.Backup backup, Consumer<Boolean> onDone) {

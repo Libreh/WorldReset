@@ -35,6 +35,7 @@ public class WorldPreloader {
     private boolean preloading = false;
     private boolean preloadingComplete = false;
     private final List<CompletableFuture<ChunkAccess>> chunkFutures = new ArrayList<>();
+    private List<ChunkPos> chunks = List.of();
     private CompletableFuture<Void> currentFuture = CompletableFuture.completedFuture(null);
     private int generation = 0;
     private @Nullable ServerLevel heldLevel;
@@ -88,6 +89,7 @@ public class WorldPreloader {
 
         chunkFutures.clear();
         chunkFutures.addAll(futures);
+        chunks = chunksToLoad;
 
         dispatchChunks(overworld, chunksToLoad, futures, new AtomicInteger(), new AtomicInteger(), myGeneration);
 
@@ -172,6 +174,17 @@ public class WorldPreloader {
             if (future.isDone()) loaded++;
         }
         return loaded;
+    }
+
+    public boolean isLoadedAround(int radius) {
+        if (chunkFutures.isEmpty()) return false;
+        ChunkPos center = chunks.getFirst();
+        for (int i = 0; i < chunkFutures.size(); i++) {
+            ChunkPos pos = chunks.get(i);
+            if (Math.abs(pos.x() - center.x()) > radius || Math.abs(pos.z() - center.z()) > radius) continue;
+            if (!chunkFutures.get(i).isDone()) return false;
+        }
+        return true;
     }
 
     public int getTotalChunkCount() {
