@@ -38,6 +38,9 @@ public class Config {
     @SerializedName("preload_distance")
     public String preloadDistance = "4";
 
+    @SerializedName("finish_preload_before_reset")
+    public boolean finishPreloadBeforeReset = false;
+
     @SerializedName("spoof_dimension")
     public boolean spoofDimension = true;
 

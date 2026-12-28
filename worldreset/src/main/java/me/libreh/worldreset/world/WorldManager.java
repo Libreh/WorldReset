@@ -162,12 +162,16 @@ public class WorldManager implements WorldPoolHost {
     }
 
     private void drainQueuedReset() {
-        if (worldPool == null || !worldPool.isReady()) return;
         PendingReset request = pendingReset;
-        if (request == null) return;
+        if (request == null || worldPool == null || !takePoolWorld()) return;
         pendingReset = null;
         resetWorlds(request.seed());
         if (request.fromCountdown()) countdownManager.continueCountdown();
+    }
+
+    private boolean takePoolWorld() {
+        return worldPool.isReady()
+            || !ConfigManager.config().finishPreloadBeforeReset && worldPool.finalizePendingEarly();
     }
 
     private void broadcastQueuedReset() {
@@ -194,7 +198,7 @@ public class WorldManager implements WorldPoolHost {
             commitPendingChanges();
         }
         boolean seedOverride = ResetManager.isSeedOverride(ConfigManager.config(), seed);
-        boolean poolBusy = !hadPendingChanges && !seedOverride && worldPool != null && !worldPool.isReady();
+        boolean poolBusy = !hadPendingChanges && !seedOverride && worldPool != null && !takePoolWorld();
         if (poolBusy) {
             boolean inheritedFromCountdown = fromCountdown || (pendingReset != null && pendingReset.fromCountdown());
             pendingReset = new PendingReset(seed, inheritedFromCountdown);
