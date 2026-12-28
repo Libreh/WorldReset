@@ -92,7 +92,7 @@ public class WorldManager implements WorldPoolHost {
             CustomLevel nether = ArcadeDimensions.load(server, saved.nether());
             CustomLevel end = ArcadeDimensions.load(server, saved.end());
             if (overworld != null && nether != null && end != null) {
-                activeWorlds.set(overworld, nether, end);
+                activeWorlds.set(overworld, nether, end, saved.startedAtMillis());
                 WorldReset.LOGGER.info("Restored active game worlds from saved state");
                 return;
             }

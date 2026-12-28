@@ -26,13 +26,19 @@ public final class RetiringWorlds {
     private static final class Entry {
         private final CustomLevel level;
         private final int batch;
+        private final boolean backup;
         private long writingSince;
         private @Nullable CompletableFuture<Void> writes;
         private boolean warned;
 
-        private Entry(CustomLevel level, int batch) {
+        private Entry(CustomLevel level, int batch, boolean backup) {
             this.level = level;
             this.batch = batch;
+            this.backup = backup;
+        }
+
+        private boolean wantsBackup() {
+            return backup && WorldBackup.enabled();
         }
     }
 
@@ -41,11 +47,11 @@ public final class RetiringWorlds {
         this.evacuate = evacuate;
     }
 
-    public void add(CustomLevel... levels) {
+    public void add(boolean backup, CustomLevel... levels) {
         int batch = ++lastBatch;
         for (CustomLevel level : levels) {
             if (level == null || queue.stream().anyMatch(entry -> entry.level == level)) continue;
-            queue.add(new Entry(level, batch));
+            queue.add(new Entry(level, batch, backup));
         }
     }
 
@@ -57,7 +63,7 @@ public final class RetiringWorlds {
         if (queue.isEmpty()) return;
         evacuatePlayers();
         for (Entry entry : queue) {
-            if (WorldBackup.enabled() && playersIn(entry.level).isEmpty()) entry.level.getChunkSource().deactivateTicketsOnClosing();
+            if (entry.wantsBackup() && playersIn(entry.level).isEmpty()) entry.level.getChunkSource().deactivateTicketsOnClosing();
         }
 
         Entry next = queue.peek();
@@ -65,7 +71,7 @@ public final class RetiringWorlds {
             queue.addLast(queue.poll());
             return;
         }
-        if (WorldBackup.enabled() && stillWriting(next)) return;
+        if (next.wantsBackup() && stillWriting(next)) return;
         queue.poll();
         close(next);
         ServerTasks.drainQueue(server);
@@ -122,7 +128,7 @@ public final class RetiringWorlds {
             openBatch = entry.batch;
             WorldBackup.beginBatch();
         }
-        WorldDeletion.closeAndDelete(server, entry.level, WorldBackup.enabled());
+        WorldDeletion.closeAndDelete(server, entry.level, entry.wantsBackup());
         LOGGER.info("Closed retired world {} in {} ms ({} left)", entry.level.dimension().identifier(),
             TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start), queue.size());
     }

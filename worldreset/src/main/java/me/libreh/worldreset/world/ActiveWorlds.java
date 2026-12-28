@@ -12,6 +12,7 @@ public final class ActiveWorlds {
     private CustomLevel overworld;
     private CustomLevel nether;
     private CustomLevel end;
+    private long startedAtMillis;
 
     public ActiveWorlds(MinecraftServer server) {
         this.server = server;
@@ -33,7 +34,16 @@ public final class ActiveWorlds {
         return level == overworld || level == nether || level == end;
     }
 
+    public long ageSeconds() {
+        return (System.currentTimeMillis() - startedAtMillis) / 1000;
+    }
+
     public void set(CustomLevel overworld, CustomLevel nether, CustomLevel end) {
+        set(overworld, nether, end, System.currentTimeMillis());
+    }
+
+    public void set(CustomLevel overworld, CustomLevel nether, CustomLevel end, long startedAtMillis) {
+        this.startedAtMillis = startedAtMillis;
         this.overworld = overworld;
         this.nether = nether;
         this.end = end;
@@ -42,6 +52,6 @@ public final class ActiveWorlds {
             LevelUtilsKt.setSpoofedDimension(nether, Level.NETHER);
             LevelUtilsKt.setSpoofedDimension(end, Level.END);
         }
-        ActiveWorldsState.save(server, overworld.dimension(), nether.dimension(), end.dimension());
+        ActiveWorldsState.save(server, overworld.dimension(), nether.dimension(), end.dimension(), startedAtMillis);
     }
 }

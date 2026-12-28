@@ -6,6 +6,7 @@ import me.libreh.worldreset.config.Config;
 import me.libreh.worldreset.config.SpawnType;
 import me.libreh.worldreset.util.ClientLoadTracker;
 import me.libreh.worldreset.util.SeedUtil;
+import me.libreh.worldreset.util.TimeUtil;
 import net.casual.arcade.dimensions.level.CustomLevel;
 import net.casual.arcade.dimensions.level.vanilla.VanillaDimension;
 import net.casual.arcade.dimensions.level.vanilla.VanillaLikeLevels;
@@ -84,7 +85,7 @@ public class ResetManager {
         LiveWorlds live = beginReset(cfg);
 
         adoptPooledWorlds(pool, pooled);
-        retiringWorlds.add(live.all());
+        retiringWorlds.add(live.backup(), live.all());
 
         ServerLevel gameOverworld = activeWorlds.overworld();
         BlockPos spawn = pooled.spawn() != null ? pooled.spawn() : SpawnFinder.findSpawn(gameOverworld);
@@ -100,7 +101,7 @@ public class ResetManager {
         LiveWorlds live = beginReset(cfg);
 
         adoptPooledWorlds(pool, pooled);
-        retiringWorlds.add(live.all());
+        retiringWorlds.add(live.backup(), live.all());
 
         postReset(cfg, pooled.spawn());
     }
@@ -111,7 +112,7 @@ public class ResetManager {
 
         WorldDeletion.clearMaps(server);
         createGameWorlds(seed);
-        retiringWorlds.add(live.all());
+        retiringWorlds.add(live.backup(), live.all());
         tickKeepAlive();
         BlockPos customSpawn = SpawnSearch.findSpawn(activeWorlds.overworld(), cfg.spawnNear, server);
 
@@ -121,7 +122,8 @@ public class ResetManager {
     private LiveWorlds beginReset(Config cfg) {
         tickKeepAlive();
         saveWorldData();
-        LiveWorlds live = new LiveWorlds(activeWorlds.overworld(), activeWorlds.nether(), activeWorlds.end());
+        boolean backup = activeWorlds.ageSeconds() >= TimeUtil.parseDuration(cfg.backupMinTime);
+        LiveWorlds live = new LiveWorlds(activeWorlds.overworld(), activeWorlds.nether(), activeWorlds.end(), backup);
         ResetCleanup.clear(server, cfg.clearScoreboard, cfg.clearTeams, live.overworld(), live.nether(), live.end());
         return live;
     }
@@ -144,7 +146,7 @@ public class ResetManager {
         WorldReset.LOGGER.info("Adopted pooled worlds (seed={})", pooled.seed());
     }
 
-    private record LiveWorlds(CustomLevel overworld, CustomLevel nether, CustomLevel end) {
+    private record LiveWorlds(CustomLevel overworld, CustomLevel nether, CustomLevel end, boolean backup) {
         CustomLevel[] all() {
             return new CustomLevel[]{overworld, nether, end};
         }

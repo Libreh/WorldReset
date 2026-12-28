@@ -35,6 +35,9 @@ public class Config {
     @SerializedName("backup_limit")
     public int backupLimit = 10;
 
+    @SerializedName("backup_min_time")
+    public String backupMinTime = "1m";
+
     @SerializedName("preload_distance")
     public String preloadDistance = "4";
 

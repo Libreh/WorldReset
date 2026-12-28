@@ -20,16 +20,17 @@ public final class ActiveWorldsState {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String FILE_NAME = "worldreset_active_worlds.json";
 
-    public record ActiveKeys(ResourceKey<Level> overworld, ResourceKey<Level> nether, ResourceKey<Level> end) {}
+    public record ActiveKeys(ResourceKey<Level> overworld, ResourceKey<Level> nether, ResourceKey<Level> end, long startedAtMillis) {}
 
     private ActiveWorldsState() {}
 
-    public static void save(MinecraftServer server, ResourceKey<Level> overworld, ResourceKey<Level> nether, ResourceKey<Level> end) {
+    public static void save(MinecraftServer server, ResourceKey<Level> overworld, ResourceKey<Level> nether, ResourceKey<Level> end, long startedAtMillis) {
         try {
             JsonObject json = new JsonObject();
             json.addProperty("overworld", overworld.identifier().toString());
             json.addProperty("nether", nether.identifier().toString());
             json.addProperty("end", end.identifier().toString());
+            json.addProperty("started_at", startedAtMillis);
             Files.writeString(resolveFile(server), GSON.toJson(json));
         } catch (Exception e) {
             WorldReset.LOGGER.error("Failed to save active worlds state", e);
@@ -46,7 +47,8 @@ public final class ActiveWorldsState {
             ResourceKey<Level> nether = parseKey(json, "nether");
             ResourceKey<Level> end = parseKey(json, "end");
             if (overworld == null || nether == null || end == null) return null;
-            return new ActiveKeys(overworld, nether, end);
+            long startedAt = json.has("started_at") ? json.get("started_at").getAsLong() : 0;
+            return new ActiveKeys(overworld, nether, end, startedAt);
         } catch (Exception e) {
             WorldReset.LOGGER.error("Failed to load active worlds state", e);
             return null;
